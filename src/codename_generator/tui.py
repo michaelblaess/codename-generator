@@ -38,7 +38,7 @@ from textual_widgets import (
 )
 from textual_widgets.keymap import KeyBinding, KeymapProblem
 
-from codename_generator import __author__, __version__, __year__, keymap
+from codename_generator import __author__, __version__, __year__, keymap, wordlist
 from codename_generator.favorites import favorite_to_dict, parse_favorites
 from codename_generator.generator import (
     CUSTOM_SEED_SLUG,
@@ -317,7 +317,7 @@ class CodenameApp(App[None]):
         self._settings_store = JsonSettingsStore()
         register_all(self)  # type: ignore[arg-type]
 
-        self.generator = Generator.load()
+        self.generator = Generator.load(user_themes_dir=wordlist.USER_THEMES_DIR)
         self.theme_slugs = list(self.generator.themes.keys())
         # Sprachen, in denen generiert werden kann (Default-Sprache zuerst).
         self.languages = list(self.generator.languages())
@@ -506,9 +506,15 @@ class CodenameApp(App[None]):
         items: list[ListItem] = [fav_item, seed_item]
         for slug in self._visible_theme_slugs():
             theme = self.generator.themes[slug]
-            item = ListItem(Static(theme.name), id=f"theme-{slug}")
+            # Eigene Themes ohne Markup, ihr Name kommt aus einer fremden Datei.
+            label = (
+                Static(f"{theme.name} · own", markup=False) if theme.custom else Static(theme.name)
+            )
+            item = ListItem(label, id=f"theme-{slug}")
             if theme.description:
                 item.tooltip = theme.description
+            elif theme.custom:
+                item.tooltip = f"Your own theme from {wordlist.USER_THEMES_DIR}"
             items.append(item)
         return items
 
@@ -686,6 +692,7 @@ class CodenameApp(App[None]):
         self.sub_title = self.theme_slug
         self._log_event(f"started - theme [b]{self.theme_slug}[/b]")
         self._log_keymap_problems()
+        self._log_user_themes()
         self._ensure_recipes()
         self._rerender()
 
@@ -1655,6 +1662,19 @@ class CodenameApp(App[None]):
         """
         binding = self._keymap.get(action)
         return keymap.key_display(binding.keys[0]) if binding else ""
+
+    def _log_user_themes(self) -> None:
+        """Meldet geladene eigene Themes und jede Datei, die nicht geladen werden konnte."""
+        own = sum(1 for theme in self.generator.themes.values() if theme.custom)
+        if own:
+            self._log_event(f"{own} own theme(s) from {escape(str(wordlist.USER_THEMES_DIR))}")
+        for problem in self.generator.load_errors:
+            self._log_event(f"[yellow]own theme skipped[/yellow] - {escape(problem)}")
+        if self.generator.load_errors:
+            self.notify(
+                f"{len(self.generator.load_errors)} own theme(s) skipped - see the log",
+                severity="warning",
+            )
 
     def _log_keymap_problems(self) -> None:
         """Meldet, was beim Zusammenbau der Tastenbelegung auffiel.

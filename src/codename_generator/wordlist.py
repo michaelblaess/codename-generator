@@ -1,11 +1,15 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
 
 _DATA_ROOT = Path(__file__).parent / "data"
+
+# Eigene Themes des Benutzers, neben settings.json. Modulattribut statt
+# Konstante im Aufruf, damit Tests den Ordner umbiegen koennen.
+USER_THEMES_DIR = Path.home() / ".codename-generator" / "themes"
 
 # Sprache, die gilt wenn ein YAML kein `language` setzt. Auch der Fallback,
 # wenn eine Sprache keine eigenen Modifier-Pools mitbringt.
@@ -47,6 +51,8 @@ class WordList:
     genders: tuple[str, ...] = field(default_factory=tuple)
     # tones: Ton -> Woerter dieses Tons, als Paare, damit die Klasse hashbar bleibt.
     tones: tuple[tuple[str, tuple[str, ...]], ...] = field(default_factory=tuple)
+    # custom: stammt aus dem Benutzerordner, nicht aus dem Paket.
+    custom: bool = False
 
     def words_for_tone(self, tone: str) -> tuple[str, ...]:
         """Woerter mit diesem Ton, in der Reihenfolge von `words` (leer wenn keins)."""
@@ -172,6 +178,42 @@ def load_themes() -> dict[str, WordList]:
     """
     root = _DATA_ROOT / "themes"
     return {p.stem: _wordlist_from_path(p) for p in sorted(root.glob("*.yaml"))}
+
+
+@dataclass(frozen=True)
+class UserThemes:
+    """Ergebnis beim Laden des Benutzerordners: geladene Themes und Fehler je Datei."""
+
+    themes: dict[str, WordList]
+    errors: tuple[str, ...]
+
+
+def load_user_themes(root: Path, taken: frozenset[str] = frozenset()) -> UserThemes:
+    """Lade eigene Themes aus einem Ordner des Benutzers.
+
+    Eine kaputte Datei bricht nicht das Programm ab, sie landet mit Grund in
+    `errors`. Ein Slug, den das Paket schon belegt (`taken`), wird nicht
+    ueberschrieben, sondern ebenfalls gemeldet. Fehlt der Ordner, ist das
+    kein Fehler - die meisten Benutzer haben keinen.
+    """
+    if not root.is_dir():
+        return UserThemes(themes={}, errors=())
+    themes: dict[str, WordList] = {}
+    errors: list[str] = []
+    for path in sorted(root.glob("*.yaml")):
+        if path.stem in taken:
+            errors.append(f"{path.name}: the name '{path.stem}' is taken by a built-in theme")
+            continue
+        try:
+            theme = _wordlist_from_path(path)
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            errors.append(f"{path.name}: {exc}")
+            continue
+        if not theme.words:
+            errors.append(f"{path.name}: no words")
+            continue
+        themes[path.stem] = replace(theme, custom=True)
+    return UserThemes(themes=themes, errors=tuple(errors))
 
 
 def available_languages() -> tuple[str, ...]:

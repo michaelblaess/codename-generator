@@ -6,6 +6,7 @@ import unicodedata
 import zlib
 from dataclasses import dataclass, field
 from enum import StrEnum
+from pathlib import Path
 
 from codename_generator.coinage import CoinModel, blend_pairs, coin_words
 from codename_generator.grammar import GERMAN, inflect_attribute
@@ -14,9 +15,11 @@ from codename_generator.scoring import NameFilter, matches, sound_score
 from codename_generator.wordlist import (
     DEFAULT_LANGUAGE,
     NEUTRAL_LANGUAGE,
+    UserThemes,
     WordList,
     load_all_modifiers,
     load_themes,
+    load_user_themes,
 )
 
 RANDOM_THEME_SLUG = "random"
@@ -386,9 +389,11 @@ class Generator:
     # Modifier-Pools nach Sprache: modifiers["de"]["adjectives"].
     modifiers: dict[str, dict[str, WordList]]
     rng: random.Random
+    # Fehler beim Laden eigener Themes, je Datei eine Zeile fuer Log und stderr.
+    load_errors: tuple[str, ...] = ()
 
     @classmethod
-    def load(cls, seed: int | None = None) -> Generator:
+    def load(cls, seed: int | None = None, user_themes_dir: Path | None = None) -> Generator:
         themes = load_themes()
         modifiers = load_all_modifiers()
         # Pro Sprache ein Random-Theme, damit nichts sprachuebergreifend mischt.
@@ -399,10 +404,19 @@ class Generator:
             _random_slug(language): _build_random_theme(themes, language) for language in languages
         }
         themes_with_random.update(themes)
+        # Eigene Themes kommen nach den Random-Themes dazu, damit Random
+        # gleich bleibt, egal was im Benutzerordner liegt.
+        user = (
+            load_user_themes(user_themes_dir, frozenset(themes_with_random))
+            if user_themes_dir is not None
+            else UserThemes(themes={}, errors=())
+        )
+        themes_with_random.update(user.themes)
         return cls(
             themes=themes_with_random,
             modifiers=modifiers,
             rng=random.Random(seed),
+            load_errors=user.errors,
         )
 
     def languages(self) -> tuple[str, ...]:

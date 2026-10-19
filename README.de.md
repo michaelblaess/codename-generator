@@ -166,15 +166,28 @@ Ein `*` neben einem Vorschlag bedeutet, dass eine phonetische Mutation angewende
 
 ## Themen hinzufügen
 
-Lege eine YAML-Datei in `src/codename_generator/data/themes/` ab:
+Eigene Themen gehören nach `~/.codename-generator/themes/` (unter Windows
+`%USERPROFILE%\.codename-generator\themes\`), je Thema eine YAML-Datei. TUI und Kommandozeile
+lesen sie beim Start, ohne Neuinstallation, auch beim Start über `uvx`:
 
 ```yaml
-name: My Theme
-description: ...
+name: Flüsse
+description: Große Flüsse der Welt
+language: de
 words:
-  - Word1
-  - Word2
+  - Rhein|m
+  - Donau|f
+  - Elbe|f
 ```
+
+Der Dateiname ist die Kennung des Themas (`fluesse.yaml` -> `--theme fluesse`), die Liste
+markiert es als *own*. Alle Schlüssel der mitgelieferten Themen gelten auch hier (`language`,
+`adjectives`, `verbs`, `patterns`, `mutate`, `default_mutation`). Eine Datei, die sich nicht
+lesen lässt, keine Wörter hat oder die Kennung eines mitgelieferten Themas trägt, wird
+übersprungen - die TUI meldet das im Protokoll, die Kommandozeile auf stderr. Eigene Themen
+bleiben aus *Random* heraus.
+
+Die mitgelieferten Themen liegen in `src/codename_generator/data/themes/`.
 
 Die Zusatzlisten unter `data/modifiers/<sprache>/` tragen eine `tones:`-Abbildung (Ton ->
 Wörter). Ein Wort darf mehrere Töne haben oder keinen, jedes Wort dort muss auch in `words`

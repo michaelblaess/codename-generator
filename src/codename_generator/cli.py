@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+from codename_generator import wordlist
 from codename_generator.favorites import (
     favorite_to_dict,
     merge_favorites,
@@ -156,7 +157,7 @@ def main() -> int:
 
             run_tui()
             return 0
-        gen = Generator.load(seed=args.seed)
+        gen = _load_generator(args.seed)
         for slug, theme in gen.themes.items():
             if args.lang and theme.language not in (args.lang, NEUTRAL_LANGUAGE):
                 continue
@@ -166,9 +167,17 @@ def main() -> int:
     return _print_theme(args)
 
 
+def _load_generator(seed: int | None) -> Generator:
+    """Generator samt eigener Themes, Ladefehler gehen nach stderr statt verloren."""
+    gen = Generator.load(seed=seed, user_themes_dir=wordlist.USER_THEMES_DIR)
+    for problem in gen.load_errors:
+        print(f"Warning: own theme skipped - {problem}", file=sys.stderr)
+    return gen
+
+
 def _print_theme(args: argparse.Namespace) -> int:
     """Themenansicht: Methode, Mix, Ton, Filter und Sortierung wie in der TUI."""
-    gen = Generator.load(seed=args.seed)
+    gen = _load_generator(args.seed)
     selected = gen.themes.get(args.theme)
     partner = gen.themes.get(args.mix) if args.mix is not None else None
     if selected is None or (args.mix is not None and partner is None):
@@ -253,7 +262,7 @@ def _print_anchored(args: argparse.Namespace) -> int:
     if not word:
         print("Error: --word must not be empty", file=sys.stderr)
         return 2
-    gen = Generator.load(seed=args.seed)
+    gen = _load_generator(args.seed)
     position = AnchorPosition(args.position)
     language = args.lang or "en"
     name_filter = _name_filter(args)

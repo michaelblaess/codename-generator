@@ -159,15 +159,26 @@ A `*` next to a suggestion means a phonetic mutation was applied
 
 ## Adding themes
 
-Drop a YAML file into `src/codename_generator/data/themes/`:
+Your own themes go into `~/.codename-generator/themes/` (on Windows
+`%USERPROFILE%\.codename-generator\themes\`), one YAML file per theme. TUI and command line
+both pick them up on start, no reinstall needed, also when you run it via `uvx`:
 
 ```yaml
-name: My Theme
-description: ...
+name: Rivers
+description: Great rivers of the world
 words:
-  - Word1
-  - Word2
+  - Rhine
+  - Danube
+  - Elbe
 ```
+
+The file name is the theme's id (`rivers.yaml` -> `--theme rivers`), the list marks it as
+*own*. Every key of the built-in themes works here too (`language`, `adjectives`, `verbs`,
+`patterns`, `mutate`, `default_mutation`). A file that can't be read, has no words or uses the
+id of a built-in theme is skipped - the TUI says so in the log, the command line on stderr.
+Own themes stay out of *Random*.
+
+Themes that ship with the program live in `src/codename_generator/data/themes/`.
 
 The modifier lists under `data/modifiers/<lang>/` carry a `tones:` map (tone -> words). A
 word may have several tones or none, every word there must also be in `words` - the loader
