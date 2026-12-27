@@ -19,15 +19,15 @@
 [![CI](https://github.com/michaelblaess/codename-generator/actions/workflows/ci.yml/badge.svg)](https://github.com/michaelblaess/codename-generator/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.13-blue?logo=python&logoColor=white)](https://www.python.org/)
-[![Themes](https://img.shields.io/badge/themes-23-yellow)](src/codename_generator/data/themes)
+[![Themes](https://img.shields.io/badge/themes-25-yellow)](src/codename_generator/data/themes)
 
 Ein Codename-Generator für das Terminal. Wähle ein Thema (griechische Götter, Rennpferde, Edelsteine, Sternbilder, ...) und erhalte einen Stapel einzigartiger Vorschläge (10 bis 40, frei wählbar), kombiniert mit Adjektiv- oder Verb-Modifikatoren und optionalen phonetischen Mutationen.
 
 ## Themen
 
-Griechische Götter · Ägyptische Götter · Nordische Götter · Sternbilder · Tierkreiszeichen · Tiere · Gefährliche Tiere · Rennpferde · Blumen · Edelsteine · Berge · Pilze · Historische Schiffe · Wahrzeichen · Dev · Flugsicherung · Random (gepoolt)
+Griechische Götter · Ägyptische Götter · Nordische Götter · Sternbilder · Tierkreiszeichen · Tiere · Gefährliche Tiere · Rennpferde · Blumen · Edelsteine · Berge · Pilze · Historische Schiffe · Wahrzeichen · Dev · Flugsicherung · Game titles · Random (gepoolt)
 
-Deutsche Themen (`language: de`): Tierwelt · Sagenwesen · Wetter und Landschaft · Random (DE)
+Deutsche Themen (`language: de`): Tierwelt · Sagenwesen · Wetter und Landschaft · Spieletitel · Random (DE)
 
 Themen, deren Wörter Eigennamen sind (griechische/ägyptische/nordische Götter,
 Rennpferde, Berge, Wahrzeichen, historische Schiffe), stehen auf
@@ -35,8 +35,12 @@ Rennpferde, Berge, Wahrzeichen, historische Schiffe), stehen auf
 und übernehmen die Modifikatoren der gewählten - `Silent Secretariat` auf
 Englisch, `Stiller Secretariat` auf Deutsch.
 
-Zwei Themen nutzen ihre eigenen kuratierten Wort-Pools:
+Vier Themen nutzen ihre eigenen kuratierten Wort-Pools:
 
+- **Game titles** - Namen für Spiele, ein Substantiv mit typischer zweiter Hälfte oder ein
+  Adjektiv davor (`Star Rally`, `Comet Gambit`, `Lucky Hedgehog`). Startet ohne Mutation.
+- **Spieletitel** - das deutsche Gegenstück, zusammengesetzte Wörter allein oder mit Adjektiv
+  (`Sternensprung`, `Kniffliger Sternenhafen`).
 - **Evocative** - ein markantes Adjektiv + ein emotional aufgeladenes Substantiv
   (`Cold Ember`, `Iron Hour`, `Sacred Tide`). Wird nie mutiert.
 - **Power words** - einzelne, kraftvolle, eigenständige Wörter, keine Modifikatoren

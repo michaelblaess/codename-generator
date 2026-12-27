@@ -15,7 +15,7 @@ from textual_widgets import CrashGuard
 
 from codename_generator import settings as settings_module
 from codename_generator import wordlist
-from codename_generator.tui import CodenameApp
+from codename_generator.tui import FAVORITE_COLUMN, FAVORITE_MARK, CodenameApp
 
 FAVORITE = {
     "name": "Silent Orion",
@@ -216,3 +216,30 @@ def test_settings_leave_room_for_the_theme_list(height: int, rows: int) -> None:
             assert pane.region.contains_region(position.region)
 
     asyncio.run(run())
+
+
+def test_last_theme_comes_back_after_a_restart() -> None:
+    async def choose(app: CodenameApp, pilot: Pilot[None]) -> None:
+        app._switch_theme("theme-game-titles")
+
+    async def check(app: CodenameApp, pilot: Pilot[None]) -> None:
+        assert app.theme_slug == "game-titles"
+        assert app.query_one("#theme-list", ListView).index == app._list_index_of_theme()
+
+    _run(choose)
+    _run(check)
+
+
+def test_favorite_is_marked_in_the_table() -> None:
+    async def steps(app: CodenameApp, pilot: Pilot[None]) -> None:
+        table = app.query_one("#suggestions", DataTable)
+        table.focus()
+        assert table.get_row_at(0)[FAVORITE_COLUMN] == ""
+        await pilot.press("f")
+        assert table.get_row_at(0)[FAVORITE_COLUMN] == FAVORITE_MARK
+        app._rerender()
+        assert table.get_row_at(0)[FAVORITE_COLUMN] == FAVORITE_MARK
+        await pilot.press("f")
+        assert table.get_row_at(0)[FAVORITE_COLUMN] == ""
+
+    _run(steps)

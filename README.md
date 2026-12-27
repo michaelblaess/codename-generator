@@ -19,15 +19,15 @@
 [![CI](https://github.com/michaelblaess/codename-generator/actions/workflows/ci.yml/badge.svg)](https://github.com/michaelblaess/codename-generator/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.13-blue?logo=python&logoColor=white)](https://www.python.org/)
-[![Themes](https://img.shields.io/badge/themes-23-yellow)](src/codename_generator/data/themes)
+[![Themes](https://img.shields.io/badge/themes-25-yellow)](src/codename_generator/data/themes)
 
 A terminal codename generator. Pick a theme (Greek gods, racehorses, gemstones, constellations, ...), get a batch of unique suggestions (10 to 40, your pick) combined with adjective or verb modifiers and optional phonetic mutations.
 
 ## Themes
 
-Greek gods · Egyptian gods · Norse gods · Constellations · Zodiac · Animals · Dangerous animals · Racehorses · Flowers · Gemstones · Mountains · Mushrooms · Historic ships · Landmarks · Dev · Air traffic control · Random (pooled)
+Greek gods · Egyptian gods · Norse gods · Constellations · Zodiac · Animals · Dangerous animals · Racehorses · Flowers · Gemstones · Mountains · Mushrooms · Historic ships · Landmarks · Dev · Air traffic control · Game titles · Random (pooled)
 
-German themes (`language: de`): Tierwelt · Sagenwesen · Wetter und Landschaft · Random (DE)
+German themes (`language: de`): Tierwelt · Sagenwesen · Wetter und Landschaft · Spieletitel · Random (DE)
 
 Themes whose words are proper names (Greek/Egyptian/Norse gods, racehorses,
 mountains, landmarks, historic ships) are marked
@@ -35,8 +35,12 @@ mountains, landmarks, historic ships) are marked
 the one you picked - `Silent Secretariat` in English, `Stiller Secretariat` in
 German.
 
-Two themes use their own curated word pools:
+Four themes use their own curated word pools:
 
+- **Game titles** - names for games, a noun with a typical second half or an adjective
+  (`Star Rally`, `Comet Gambit`, `Lucky Hedgehog`). Starts without mutation.
+- **Spieletitel** - the German counterpart, compound nouns alone or with an adjective
+  (`Sternensprung`, `Kniffliger Sternenhafen`).
 - **Evocative** - a stark adjective + an emotionally charged noun
   (`Cold Ember`, `Iron Hour`, `Sacred Tide`). Never mutated.
 - **Power words** - single bold standalone words, no modifiers

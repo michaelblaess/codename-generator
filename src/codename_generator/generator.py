@@ -241,6 +241,38 @@ def slugify(text: str) -> str:
     return _SLUG_RE.sub("-", ascii_only).strip("-")
 
 
+# Kleine Woerter, die mitten im Namen klein bleiben ("Statue of Liberty").
+_LOWERCASE_WORDS = frozenset({"a", "and", "by", "de", "del", "in", "o'", "of", "the"})
+
+
+def title_case(text: str) -> str:
+    """Schreibt die Wörter eines Namens groß, ohne bewusste Schreibweisen zu zerstören.
+
+    Ein Wort, das schon einen Großbuchstaben hat, bleibt wie es ist ("CN", "II",
+    "Chang'e", "McLaren"). Pythons `str.title()` machte daraus "Cn", "Ii" und
+    "Chang'E". Der TypeScript-Port heißt `titleCase`.
+    """
+    words = text.split(" ")
+    return " ".join(
+        word
+        if any(ch.isupper() for ch in word)
+        or (0 < index < len(words) - 1 and word in _LOWERCASE_WORDS)
+        else _capitalize(word)
+        for index, word in enumerate(words)
+    )
+
+
+def _capitalize(word: str) -> str:
+    """Großer Anfangsbuchstabe je Wortteil, ein Apostroph beginnt keinen neuen."""
+    previous = ""
+    result: list[str] = []
+    for ch in word:
+        starts = ch.isalpha() and not previous.isalnum() and previous not in ("'", "\u2019")
+        result.append(ch.upper() if starts else ch)
+        previous = ch
+    return "".join(result)
+
+
 def _visible_modifier(pattern: Pattern, adjective: str, verb: str, agent: str) -> tuple[str, str]:
     """Position und Modifier, die ein Zwei-Wort-Pattern tatsaechlich im Namen zeigt.
 
@@ -1110,7 +1142,7 @@ class Generator:
                 sources = (recipe.theme_word, recipe.anchor)
 
         return Suggestion(
-            name=name.title(),
+            name=title_case(name),
             slug=slugify(name),
             pattern=pattern,
             mutated=mutated,
@@ -1140,7 +1172,7 @@ class Generator:
                     break
         name = _compose_name(favorite.pattern, rendered, modifiers)
         return Suggestion(
-            name=name.title(),
+            name=title_case(name),
             slug=slugify(name),
             pattern=favorite.pattern,
             mutated=mutated,

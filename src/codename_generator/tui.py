@@ -10,6 +10,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.content import Content
+from textual.coordinate import Coordinate
 from textual.events import Click, Mount
 from textual.message import Message
 from textual.screen import ModalScreen
@@ -88,6 +89,10 @@ METHOD_LABELS: dict[Method, str] = {
     Method.BLEND: "Blends",
     Method.ACRONYM: "Acronym",
 }
+
+# Spalte und Zeichen fuer gemerkte Namen in der Vorschlagstabelle.
+FAVORITE_COLUMN = 6
+FAVORITE_MARK = "★"
 
 # Auswahlwert "kein Ton" - Select braucht einen nicht-leeren Wert.
 TONE_ANY = "__any__"
@@ -384,6 +389,9 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         self._startup_theme = str(settings.get("theme", "")) or self.DEFAULT_THEME
         self.content_language = self._coerce_language(settings.get("language"))
         visible = self._visible_theme_slugs()
+        last_theme = str(settings.get("last_theme", ""))
+        if last_theme in visible:
+            self.theme_slug = last_theme
         if self.theme_slug not in visible:
             self.theme_slug = visible[0] if visible else ""
 
@@ -628,7 +636,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
                     zebra_stripes=True,
                     id="suggestions",
                 )
-                table.add_columns("#", "Name", "Slug", "Pattern", "Sound", "*")
+                table.add_columns("#", "Name", "Slug", "Pattern", "Sound", "Mutated", "Fav")
                 yield table
                 yield HorizontalSplitter(target_id="suggestions", min_size=6)
                 yield RichLog(id="log", wrap=False, highlight=True, markup=True)
@@ -717,6 +725,13 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         self._log_user_themes()
         self._ensure_recipes()
         self._rerender()
+
+    def on_unmount(self) -> None:
+        """Merkt sich beim Beenden das Thema - nicht bei jedem Pfeiltastendruck."""
+        data = self._settings_store.load()
+        if data.get("last_theme") != self.theme_slug:
+            data["last_theme"] = self.theme_slug
+            self._settings_store.save(data)
 
     def _log_event(self, message: str) -> None:
         try:
@@ -968,8 +983,9 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         table = self.query_one("#suggestions", DataTable)
         table.clear()
         if not shown:
-            table.add_row("", empty_text, "", "", "", "")
+            table.add_row("", empty_text, "", "", "", "", "")
             return
+        kept = {favorite.slug for favorite in self.favorites}
         for i, item in enumerate(shown, 1):
             s = item.suggestion
             table.add_row(
@@ -979,6 +995,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
                 s.pattern.value,
                 str(item.score),
                 "*" if s.mutated else "",
+                FAVORITE_MARK if s.slug in kept else "",
             )
 
     def _empty_text(self) -> str:
@@ -1001,7 +1018,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         table = self.query_one("#suggestions", DataTable)
         table.clear()
         if not self.suggestions:
-            table.add_row("", "(no favorites yet)", "", "", "", "")
+            table.add_row("", "(no favorites yet)", "", "", "", "", "")
         else:
             for i, s in enumerate(self.suggestions, 1):
                 score = sound_score(s.name, self.content_language)
@@ -1012,6 +1029,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
                     s.pattern.value,
                     str(score),
                     "*" if s.mutated else "",
+                    FAVORITE_MARK,
                 )
         self._update_info()
 
@@ -1594,6 +1612,9 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
             self.favorites.append(s)
             self.notify(f"Added favorite: {s.name}", markup=False)
             self._log_event(f"fav [b]{escape(s.name)}[/b]")
+        table = self.query_one("#suggestions", DataTable)
+        mark = "" if existing is not None else FAVORITE_MARK
+        table.update_cell_at(Coordinate(table.cursor_row, FAVORITE_COLUMN), mark)
         self._save_settings()
         self._update_info()
 

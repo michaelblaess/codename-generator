@@ -47,15 +47,22 @@
   ],
   "title": [
     { "input": "silent falcon", "expected": "Silent Falcon" },
-    { "input": "man o' war", "expected": "Man O' War" },
+    { "input": "man o' war", "expected": "Man o' War" },
     { "input": "stürzender hirschkäfer", "expected": "Stürzender Hirschkäfer" },
     { "input": "weiße möwe", "expected": "Weiße Möwe" },
-    { "input": "IRON HOUR", "expected": "Iron Hour" },
-    { "input": "3rd wave", "expected": "3Rd Wave" },
+    { "input": "IRON HOUR", "expected": "IRON HOUR" },
+    { "input": "3rd wave", "expected": "3rd Wave" },
     { "input": "sitemap-pioneer", "expected": "Sitemap-Pioneer" },
     { "input": "stille œuvre", "expected": "Stille Œuvre" },
     { "input": "cold ørsted", "expected": "Cold Ørsted" },
-    { "input": "swift łódź", "expected": "Swift Łódź" }
+    { "input": "swift łódź", "expected": "Swift Łódź" },
+    { "input": "silent CN Tower", "expected": "Silent CN Tower" },
+    { "input": "Discovery II runner", "expected": "Discovery II Runner" },
+    { "input": "stille Chang'e", "expected": "Stille Chang'e" },
+    { "input": "wild Statue of Liberty", "expected": "Wild Statue of Liberty" },
+    { "input": "the crown", "expected": "The Crown" },
+    { "input": "falcon in", "expected": "Falcon In" },
+    { "input": "mcdonald's farm", "expected": "Mcdonald's Farm" }
   ],
   "inflect": [
     { "word": "still", "gender": "m", "language": "de", "expected": "stiller" },

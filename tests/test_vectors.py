@@ -26,6 +26,7 @@ from codename_generator.generator import (
     anchor_theme_patterns,
     normalize_letters,
     slugify,
+    title_case,
 )
 from codename_generator.grammar import inflect_attribute
 from codename_generator.phonetic import mutate
@@ -77,7 +78,7 @@ def testslugify(case: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize("case", _VECTORS["title"], ids=_ids(_VECTORS["title"], "input"))
 def test_title(case: dict[str, Any]) -> None:
-    assert case["input"].title() == case["expected"]
+    assert title_case(case["input"]) == case["expected"]
 
 
 @pytest.mark.parametrize("case", _VECTORS["inflect"], ids=_ids(_VECTORS["inflect"], "word"))
