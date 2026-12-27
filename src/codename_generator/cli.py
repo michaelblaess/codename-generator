@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import io
-import json
 import sys
 from pathlib import Path
 
@@ -241,7 +240,7 @@ def _export_favorites(path: Path) -> int:
 def _import_favorites(path: Path) -> int:
     try:
         incoming = read_import(path)
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         print(f"Error: cannot read {path}: {exc}", file=sys.stderr)
         return 2
     if not incoming:
@@ -251,7 +250,11 @@ def _import_favorites(path: Path) -> int:
     settings = store.load()
     merged, added = merge_favorites(parse_favorites(settings), incoming)
     settings["favorites"] = [favorite_to_dict(f) for f in merged]
-    store.save(settings)
+    if store.set_aside is not None:
+        print(f"Warning: settings.json was damaged, kept as {store.set_aside}", file=sys.stderr)
+    if not store.save(settings):
+        print("Error: cannot write settings.json, nothing imported", file=sys.stderr)
+        return 2
     print(f"{added} new favorites imported, {len(incoming) - added} already there")
     return 0
 

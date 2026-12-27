@@ -227,7 +227,7 @@ _TRANSLITERATIONS = str.maketrans(
 )
 
 
-def _slugify(text: str) -> str:
+def slugify(text: str) -> str:
     """Erzeugt einen ASCII-Slug - Umlaute werden ausgeschrieben, nicht entfernt.
 
     Ohne Transliteration wuerde die Slug-Regex aus "Gruener Blitz" (mit
@@ -911,7 +911,9 @@ class Generator:
         attempts = 0
         max_attempts = count * 40
         pattern_choices = len(_two_word_patterns(lang))
-        while len(recipes) < count and attempts < max_attempts:
+        # Ein virtuelles Theme kann leer sein: aus zwei Woertern lassen sich
+        # keine Kunst- oder Kofferwoerter bilden.
+        while theme.words and len(recipes) < count and attempts < max_attempts:
             attempts += 1
             theme_word = self.rng.choice(theme.words)
             key = theme_word.lower()
@@ -1022,7 +1024,9 @@ class Generator:
             if declared:
                 return declared[recipe.pattern_index % len(declared)]
 
-        theme_word_count = len(recipe.theme_word.split())
+        # Das eigene Wort zaehlt immer als eines - sonst fuellt "Sitemap Tool" das
+        # Budget allein und die Liste zeigt dreissigmal denselben Namen.
+        theme_word_count = 1 if theme.slug == CUSTOM_SEED_SLUG else len(recipe.theme_word.split())
         modifiers = word_count - theme_word_count
         if modifiers <= 0:
             # Theme-Wort fuellt das Budget bereits aus (oder ueberschreitet es).
@@ -1107,7 +1111,7 @@ class Generator:
 
         return Suggestion(
             name=name.title(),
-            slug=_slugify(name),
+            slug=slugify(name),
             pattern=pattern,
             mutated=mutated,
             source_words=sources,
@@ -1137,7 +1141,7 @@ class Generator:
         name = _compose_name(favorite.pattern, rendered, modifiers)
         return Suggestion(
             name=name.title(),
-            slug=_slugify(name),
+            slug=slugify(name),
             pattern=favorite.pattern,
             mutated=mutated,
             source_words=favorite.source_words,
@@ -1183,10 +1187,12 @@ class Generator:
         """Rendert Recipes und wendet Filter, Sortierung und Anzahl an.
 
         Jeder Eintrag behaelt sein Recipe, damit Variieren auch nach Filter und
-        Sortierung den richtigen Treffer erwischt.
+        Sortierung den richtigen Treffer erwischt. Gleiche Namen erscheinen nur
+        einmal - ein eigenes Wort ohne Zusatz ergäbe sonst lauter gleiche Zeilen.
         """
         lang = effective_language(theme, options.language)
         result: list[Presented] = []
+        seen: set[str] = set()
         for recipe in recipes:
             suggestion = self.render(
                 recipe, theme, options.word_count, options.mutation_chance, options.language
@@ -1195,6 +1201,9 @@ class Generator:
                 suggestion.name, options.name_filter, lang
             ):
                 continue
+            if suggestion.name in seen:
+                continue
+            seen.add(suggestion.name)
             result.append(Presented(recipe, suggestion, sound_score(suggestion.name, lang)))
         if options.sort_by_score:
             result.sort(key=lambda item: -item.score)

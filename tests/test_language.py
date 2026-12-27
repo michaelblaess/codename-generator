@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from codename_generator.generator import Generator, Pattern, _slugify, effective_language
+from codename_generator.generator import Generator, Pattern, effective_language, slugify
 from codename_generator.wordlist import available_languages, load_modifiers, load_themes
 
 _GERMAN_THEME = "tierwelt"
@@ -8,13 +8,13 @@ _GERMAN_THEME = "tierwelt"
 
 def test_slugify_writes_out_umlauts() -> None:
     """Umlaute gehoeren ausgeschrieben in den Slug, nicht entfernt."""
-    assert _slugify("Grüner Blitz") == "gruener-blitz"
-    assert _slugify("Wüstenfuchs") == "wuestenfuchs"
-    assert _slugify("Weiße Möwe") == "weisse-moewe"
+    assert slugify("Grüner Blitz") == "gruener-blitz"
+    assert slugify("Wüstenfuchs") == "wuestenfuchs"
+    assert slugify("Weiße Möwe") == "weisse-moewe"
 
 
 def test_slugify_strips_accents() -> None:
-    assert _slugify("Volupté") == "volupte"
+    assert slugify("Volupté") == "volupte"
 
 
 def test_german_modifier_pools_exist() -> None:

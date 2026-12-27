@@ -174,8 +174,8 @@ words:
 
 The file name is the theme's id (`rivers.yaml` -> `--theme rivers`), the list marks it as
 *own*. Every key of the built-in themes works here too (`language`, `adjectives`, `verbs`,
-`patterns`, `mutate`, `default_mutation`). A file that can't be read, has no words or uses the
-id of a built-in theme is skipped - the TUI says so in the log, the command line on stderr.
+`patterns`, `mutate`, `default_mutation`). A file that can't be read, has no words, names an
+unknown `language` or uses the id of a built-in theme is skipped - the TUI says so in the log, the command line on stderr.
 Own themes stay out of *Random*.
 
 Themes that ship with the program live in `src/codename_generator/data/themes/`.

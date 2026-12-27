@@ -80,4 +80,4 @@ def write_export(path: Path, favorites: list[Suggestion]) -> None:
 
 def read_import(path: Path) -> list[Suggestion]:
     """Liest eine Austauschdatei. Kaputtes JSON ist ein Fehler, kein leerer Import."""
-    return parse_favorites(json.loads(path.read_text(encoding="utf-8")))
+    return parse_favorites(json.loads(path.read_text(encoding="utf-8-sig")))

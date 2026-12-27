@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import dataclasses
-import re
 import sys
 from datetime import datetime
 from typing import ClassVar
@@ -9,7 +8,8 @@ from typing import ClassVar
 from rich.markup import escape
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.content import Content
 from textual.events import Click, Mount
 from textual.message import Message
 from textual.screen import ModalScreen
@@ -31,6 +31,7 @@ from textual_widgets import (
     AboutScreen,
     ContextMenuItem,
     ContextMenuScreen,
+    CrashGuard,
     HorizontalSplitter,
     TextInputScreen,
     VerticalSplitter,
@@ -54,6 +55,7 @@ from codename_generator.generator import (
     Suggestion,
     VariantKeep,
     normalize_letters,
+    slugify,
 )
 from codename_generator.keymap_screen import KeymapScreen
 from codename_generator.scoring import NameFilter, sound_score
@@ -108,12 +110,16 @@ SYLLABLE_OPTIONS: list[tuple[str, str]] = [
 ]
 _SYLLABLE_VALUES = frozenset(int(value) for _, value in SYLLABLE_OPTIONS)
 
-_SLUG_RE = re.compile(r"[^a-z0-9]+")
 
+def _theme_item_id(slug: str) -> str:
+    """Widget-ID eines Themes in der Liste.
 
-def _slugify_name(text: str) -> str:
-    """Erzeugt einen Slug aus einem freien Text (kleinbuchstaben, Bindestriche)."""
-    return _SLUG_RE.sub("-", text.lower()).strip("-")
+    Der Slug eines eigenen Themes ist sein Dateiname ("Meine Küche.yaml"), eine
+    Textual-ID erlaubt aber nur ASCII-Buchstaben, Ziffern, _ und -.
+    """
+    if slug.isascii() and slug.replace("-", "").replace("_", "").isalnum():
+        return f"theme-{slug}"
+    return f"theme-x{slug.encode().hex()}"
 
 
 class SuggestionsTable(DataTable[str]):
@@ -202,13 +208,15 @@ class FavoritesScreen(ModalScreen[None]):
             table: DataTable[str] = DataTable(zebra_stripes=True)
             table.add_columns("Name", "Slug", "Pattern", "Mutated")
             for fav in self.favorites:
-                table.add_row(fav.name, fav.slug, fav.pattern.value, "yes" if fav.mutated else "")
+                table.add_row(
+                    escape(fav.name), fav.slug, fav.pattern.value, "yes" if fav.mutated else ""
+                )
             if not self.favorites:
                 table.add_row("(no favorites yet)", "", "", "")
             yield table
 
 
-class CodenameApp(App[None]):
+class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
     CSS = """
     #main {
         layout: horizontal;
@@ -243,12 +251,12 @@ class CodenameApp(App[None]):
     }
     #settings-pane {
         height: auto;
-        padding: 1 2;
+        max-height: 60%;
+        padding: 0 1 0 2;
         background: $boost;
     }
     #settings-title {
         text-style: bold;
-        padding: 0 0 1 0;
     }
     .settings-label {
         color: $text-muted;
@@ -259,6 +267,8 @@ class CodenameApp(App[None]):
     }
     .settings-slider {
         width: 1fr;
+    }
+    #settings-pane Select {
         margin-bottom: 1;
     }
     #suggestions {
@@ -315,10 +325,11 @@ class CodenameApp(App[None]):
     def __init__(self) -> None:
         super().__init__()
         self._settings_store = JsonSettingsStore()
-        register_all(self)  # type: ignore[arg-type]
+        register_all(self)
 
         self.generator = Generator.load(user_themes_dir=wordlist.USER_THEMES_DIR)
         self.theme_slugs = list(self.generator.themes.keys())
+        self._slug_by_item_id = {_theme_item_id(slug): slug for slug in self.theme_slugs}
         # Sprachen, in denen generiert werden kann (Default-Sprache zuerst).
         self.languages = list(self.generator.languages())
         self.theme_slug = self.theme_slugs[0] if self.theme_slugs else ""
@@ -486,7 +497,13 @@ class CodenameApp(App[None]):
                 "sort_by_score": self._sort_by_score,
             }
         )
-        self._settings_store.save(data)
+        self._store_settings(data)
+
+    def _store_settings(self, data: dict[str, object]) -> None:
+        """Speichert und meldet einen Fehlschlag - sonst sind Favoriten still weg."""
+        if not self._settings_store.save(data):
+            self._log_event("[red]settings.json could not be written[/red]")
+            self.notify("Settings and favorites could not be saved", severity="error")
 
     def watch_theme(self, theme_name: str) -> None:
         """Persistiert jede Theme-Aenderung (auch via Ctrl+P Theme-Picker)."""
@@ -501,7 +518,7 @@ class CodenameApp(App[None]):
         fav_item = ListItem(Static("Favorites"), id=self.FAVORITES_ITEM_ID)
         fav_item.tooltip = "Your saved codenames"
         seed_label = f"Custom Seed: {self._custom_seed}" if self._custom_seed else "Custom Seed"
-        seed_item = ListItem(Static(seed_label), id=self.CUSTOM_SEED_ITEM_ID)
+        seed_item = ListItem(Static(seed_label, markup=False), id=self.CUSTOM_SEED_ITEM_ID)
         seed_item.tooltip = "Combine your own word with adjectives and verbs"
         items: list[ListItem] = [fav_item, seed_item]
         for slug in self._visible_theme_slugs():
@@ -510,11 +527,11 @@ class CodenameApp(App[None]):
             label = (
                 Static(f"{theme.name} · own", markup=False) if theme.custom else Static(theme.name)
             )
-            item = ListItem(label, id=f"theme-{slug}")
+            item = ListItem(label, id=_theme_item_id(slug))
             if theme.description:
-                item.tooltip = theme.description
+                item.tooltip = Content(theme.description)
             elif theme.custom:
-                item.tooltip = f"Your own theme from {wordlist.USER_THEMES_DIR}"
+                item.tooltip = Content(f"Your own theme from {wordlist.USER_THEMES_DIR}")
             items.append(item)
         return items
 
@@ -536,7 +553,7 @@ class CodenameApp(App[None]):
                     initial_index=self._list_index_of_theme(),
                 )
                 yield HorizontalSplitter(target_id="theme-list", min_size=6)
-                with Vertical(id="settings-pane"):
+                with VerticalScroll(id="settings-pane", can_focus=False):
                     yield Static("Settings", id="settings-title")
                     yield Static(id="mutation-label", classes="settings-label")
                     yield Slider(
@@ -570,6 +587,7 @@ class CodenameApp(App[None]):
                         [(LANGUAGE_LABELS.get(lang, lang), lang) for lang in self.languages],
                         value=self.content_language,
                         allow_blank=False,
+                        compact=True,
                         id="language-select",
                     )
                     yield Static("Mix with", classes="settings-label")
@@ -577,6 +595,7 @@ class CodenameApp(App[None]):
                         self._mix_options(),
                         value=self._mix_partner or MIX_NONE,
                         allow_blank=False,
+                        compact=True,
                         id="mix-select",
                     )
                     mix_select.tooltip = (
@@ -589,6 +608,7 @@ class CodenameApp(App[None]):
                         self._partner_options(),
                         value=self._seed_partner or SEED_PARTNER_MODIFIERS,
                         allow_blank=False,
+                        compact=True,
                         id="seed-partner-select",
                     )
                     yield Static("Seed position", classes="settings-label")
@@ -596,6 +616,7 @@ class CodenameApp(App[None]):
                         [(label, pos.value) for pos, label in SEED_POSITION_LABELS.items()],
                         value=self._seed_position.value,
                         allow_blank=False,
+                        compact=True,
                         id="seed-position-select",
                     )
             yield VerticalSplitter(target_id="themes-pane", min_size=16, max_size=60)
@@ -690,7 +711,8 @@ class CodenameApp(App[None]):
             self.theme = self._startup_theme
         self.title = "codename-generator"
         self.sub_title = self.theme_slug
-        self._log_event(f"started - theme [b]{self.theme_slug}[/b]")
+        self._log_event(f"started - theme [b]{escape(self.theme_slug)}[/b]")
+        self._log_settings_problem()
         self._log_keymap_problems()
         self._log_user_themes()
         self._ensure_recipes()
@@ -716,15 +738,23 @@ class CodenameApp(App[None]):
         if self._variant_mode:
             kept = "word" if self._variant_keep == VariantKeep.WORD else "modifier"
             info.update(
-                f'[b]Variants[/b]  [dim]of "{self._variant_name}", {kept} kept - '
-                f"[b]{self._key_hint('vary_word')}[/b]/[b]{self._key_hint('vary_modifier')}[/b] "
-                f"vary again, [b]{self._key_hint('regenerate')}[/b] reroll, "
-                "pick a theme to leave[/dim]"
+                Content.from_markup(
+                    f'[b]Variants[/b]  [dim]of "$name", {kept} kept - '
+                    f"[b]{self._key_hint('vary_word')}[/b]/"
+                    f"[b]{self._key_hint('vary_modifier')}[/b] "
+                    f"vary again, [b]{self._key_hint('regenerate')}[/b] reroll, "
+                    "pick a theme to leave[/dim]",
+                    name=self._variant_name,
+                )
             )
         else:
             info.update(
-                f"[b]{theme.name}[/b]  [dim]{theme.description}[/dim]   "
-                f"favorites: [b]{len(self.favorites)}[/b]{self._shown_note()}"
+                Content.from_markup(
+                    "[b]$name[/b]  [dim]$description[/dim]   "
+                    f"favorites: [b]{len(self.favorites)}[/b]{self._shown_note()}",
+                    name=theme.name,
+                    description=theme.description,
+                )
             )
 
         # Themes mit eigenen Patterns / mutate=false machen die Slider wirkungslos.
@@ -761,11 +791,11 @@ class CodenameApp(App[None]):
             return ""
         return f"   [dim]filters: {shown} of {self.suggestion_count}[/dim]"
 
-    def _partner_options(self) -> list[tuple[str, str]]:
+    def _partner_options(self) -> list[tuple[Content, str]]:
         """Auswahl fuer den Partner des Custom Seed: Zusaetze oder ein sichtbares Theme."""
-        options = [("Adjectives & verbs", SEED_PARTNER_MODIFIERS)]
+        options = [(Content("Adjectives & verbs"), SEED_PARTNER_MODIFIERS)]
         for slug in self._visible_theme_slugs():
-            options.append((self.generator.themes[slug].name, slug))
+            options.append((Content(self.generator.themes[slug].name), slug))
         return options
 
     def _seed_theme(self) -> WordList:
@@ -818,8 +848,12 @@ class CodenameApp(App[None]):
         )
         where = SEED_POSITION_LABELS[self._seed_position].lower()
         self.query_one("#info", Static).update(
-            f'[b]Custom Seed[/b]  [dim]your idea "{self._custom_seed}" with {partner}, '
-            f"{where} - press [b]{self._key_hint('edit_seed')}[/b] to change[/dim]"
+            Content.from_markup(
+                '[b]Custom Seed[/b]  [dim]your idea "$seed" with $partner, '
+                f"{where} - press [b]{self._key_hint('edit_seed')}[/b] to change[/dim]",
+                seed=self._custom_seed,
+                partner=partner,
+            )
         )
         words_locked = bool(self._seed_theme().patterns)
         mut_label = self.query_one("#mutation-label", Static)
@@ -889,6 +923,8 @@ class CodenameApp(App[None]):
         Erzeugt KEINE neuen Recipes - die Grundzutaten bleiben stabil, nur die
         Darstellung (Mutation, Wortzahl) aendert sich.
         """
+        # "+" gibt es nur in der Favoriten-Ansicht - der Footer zieht nach.
+        self.refresh_bindings()
         if self._favorites_mode:
             self._render_favorites()
             return
@@ -937,7 +973,12 @@ class CodenameApp(App[None]):
         for i, item in enumerate(shown, 1):
             s = item.suggestion
             table.add_row(
-                str(i), s.name, s.slug, s.pattern.value, str(item.score), "*" if s.mutated else ""
+                str(i),
+                escape(s.name),
+                s.slug,
+                s.pattern.value,
+                str(item.score),
+                "*" if s.mutated else "",
             )
 
     def _empty_text(self) -> str:
@@ -948,6 +989,8 @@ class CodenameApp(App[None]):
             return "(no words for these letters in this theme)"
         if self._recipes.get(self._theme_key()):
             return "(no name passes the filters)"
+        if self._method in (Method.COINED, Method.BLEND):
+            return "(this theme has too few single words for this method)"
         return "(nothing to show for this theme)"
 
     def _render_favorites(self) -> None:
@@ -964,7 +1007,7 @@ class CodenameApp(App[None]):
                 score = sound_score(s.name, self.content_language)
                 table.add_row(
                     str(i),
-                    s.name,
+                    escape(s.name),
                     s.slug,
                     s.pattern.value,
                     str(score),
@@ -1029,21 +1072,21 @@ class CodenameApp(App[None]):
         self._stack_themes[key] = stack.theme
         self._recipes[key] = stack.recipes
 
-    def _mix_options(self) -> list[tuple[str, str]]:
+    def _mix_options(self) -> list[tuple[Content, str]]:
         """Auswahl fuer den Mix: keiner, die Themes der Sprache, dann die der anderen.
 
         Ein Mix braucht keine Zusaetze, also auch keine gemeinsame Sprache -
         "Matterhorn Falke" geht. Fremdsprachige Themes tragen ihr Kuerzel.
         """
-        options = [("No mix", MIX_NONE)]
+        options = [(Content("No mix"), MIX_NONE)]
         visible = self._visible_theme_slugs()
         for slug in visible:
-            options.append((self.generator.themes[slug].name, slug))
+            options.append((Content(self.generator.themes[slug].name), slug))
         for slug in self.theme_slugs:
             theme = self.generator.themes[slug]
             if slug in visible or slug.startswith(RANDOM_THEME_SLUG):
                 continue
-            options.append((f"{theme.name} ({theme.language.upper()})", slug))
+            options.append((Content(f"{theme.name} ({theme.language.upper()})"), slug))
         return options
 
     def action_vary_word(self) -> None:
@@ -1095,7 +1138,7 @@ class CodenameApp(App[None]):
         self._variant_name = name
         self._recipes[VARIANT_KEY] = variants
         self.sub_title = f"variants of {name}"
-        self._log_event(f"vary [b]{name}[/b], keep {keep.value}")
+        self._log_event(f"vary [b]{escape(name)}[/b], keep {keep.value}")
         self._rerender()
         self.query_one("#suggestions", DataTable).move_cursor(row=0)
 
@@ -1149,10 +1192,8 @@ class CodenameApp(App[None]):
         if item_id == self.CUSTOM_SEED_ITEM_ID:
             self._enter_seed_mode(allow_dialog=allow_dialog)
             return
-        if not item_id.startswith("theme-"):
-            return
-        slug = item_id[len("theme-") :]
-        if slug not in self.generator.themes:
+        slug = self._slug_by_item_id.get(item_id)
+        if slug is None:
             return
         was_special = self._favorites_mode or self._seed_mode or self._variant_mode
         self._favorites_mode = False
@@ -1167,7 +1208,7 @@ class CodenameApp(App[None]):
         self.theme_slug = slug
         self.sub_title = slug
         self._apply_theme_default_mutation()
-        self._log_event(f"theme -> [b]{slug}[/b]")
+        self._log_event(f"theme -> [b]{escape(slug)}[/b]")
         # Vorhandene Recipes des Themes bleiben erhalten (Cache).
         self._ensure_recipes()
         self._rerender()
@@ -1188,7 +1229,7 @@ class CodenameApp(App[None]):
         if not self._seed_mode:
             self._seed_mode = True
             self.sub_title = f"seed: {self._custom_seed}"
-            self._log_event(f"seed mode [b]{self._custom_seed}[/b]")
+            self._log_event(f"seed mode [b]{escape(self._custom_seed)}[/b]")
         self._ensure_seed_recipes()
         self._rerender()
 
@@ -1255,7 +1296,7 @@ class CodenameApp(App[None]):
         # Die Liste links markiert jetzt den Custom Seed statt des alten Themes.
         self.query_one("#theme-list", ListView).index = 1
         self.sub_title = f"seed: {seed}"
-        self._log_event(f"seed -> [b]{seed}[/b]")
+        self._log_event(f"seed -> [b]{escape(seed)}[/b]")
         self._save_settings()
         self._ensure_seed_recipes()
         self._rerender()
@@ -1286,16 +1327,17 @@ class CodenameApp(App[None]):
         if s is None:
             return
         self.copy_to_clipboard(s.name)
-        self.notify(f"Copied name: {s.name}", timeout=2)
-        self._log_event(f"copied name [b]{s.name}[/b]")
+        self.notify(f"Copied name: {s.name}", timeout=2, markup=False)
+        self._log_event(f"copied name [b]{escape(s.name)}[/b]")
 
     def action_bump_mutation(self) -> None:
         is_special = self._favorites_mode or self._seed_mode
         if not is_special and not self._current_theme().mutate:
             self.notify("Mutation is locked for this theme", severity="warning")
             return
-        new_value = (self.mutation_percent + self.MUTATION_BUMP) % 105
-        new_value = min(100, new_value - (new_value % 5))
+        # Bis 100 hoch, danach wieder bei 0 anfangen.
+        at_top = self.mutation_percent >= 100
+        new_value = 0 if at_top else min(100, self.mutation_percent + self.MUTATION_BUMP)
         self.mutation_percent = new_value
         slider = self.query_one("#mutation-slider", Slider)
         slider.value = new_value
@@ -1357,17 +1399,15 @@ class CodenameApp(App[None]):
             if mix == self._mix_partner or (mix and mix not in self.generator.themes):
                 return
             self._mix_partner = mix
-            self._variant_mode = False
-            self._ensure_recipes()
-            self._log_event(f"mix -> [b]{mix or 'none'}[/b]")
-            self._save_settings()
-            self._rerender()
+            self._apply_view_change(f"mix -> [b]{escape(mix) or 'none'}[/b]")
         elif event.select.id == "seed-partner-select":
             partner = "" if event.value == SEED_PARTNER_MODIFIERS else event.value
             if partner == self._seed_partner or (partner and partner not in self.generator.themes):
                 return
             self._seed_partner = partner
-            self._apply_seed_change(f"seed partner -> [b]{partner or 'adjectives & verbs'}[/b]")
+            self._apply_seed_change(
+                f"seed partner -> [b]{escape(partner) or 'adjectives & verbs'}[/b]"
+            )
         elif event.select.id == "seed-position-select":
             position = self._coerce_position(event.value)
             if position == self._seed_position:
@@ -1453,10 +1493,12 @@ class CodenameApp(App[None]):
         self._rerender()
 
     def _apply_view_change(self, log_text: str) -> None:
-        """Methode, Ton oder Akronym geaendert: Varianten enden, Stapel neu, speichern."""
+        """Methode, Mix, Ton oder Akronym geaendert: Varianten enden, Stapel neu, speichern."""
         if self._variant_mode:
             self._variant_mode = False
             self.sub_title = self.theme_slug
+            # Kam die Variante aus dem eigenen Wort, steht die Liste noch dort.
+            self.query_one("#theme-list", ListView).index = self._list_index_of_theme()
         self._ensure_recipes()
         self._log_event(log_text)
         self._save_settings()
@@ -1546,12 +1588,12 @@ class CodenameApp(App[None]):
         existing = next((f for f in self.favorites if f.slug == s.slug), None)
         if existing is not None:
             self.favorites.remove(existing)
-            self.notify(f"Removed favorite: {s.name}")
-            self._log_event(f"unfav [b]{s.name}[/b]")
+            self.notify(f"Removed favorite: {s.name}", markup=False)
+            self._log_event(f"unfav [b]{escape(s.name)}[/b]")
         else:
             self.favorites.append(s)
-            self.notify(f"Added favorite: {s.name}")
-            self._log_event(f"fav [b]{s.name}[/b]")
+            self.notify(f"Added favorite: {s.name}", markup=False)
+            self._log_event(f"fav [b]{escape(s.name)}[/b]")
         self._save_settings()
         self._update_info()
 
@@ -1562,8 +1604,8 @@ class CodenameApp(App[None]):
         if not 0 <= row < len(self.favorites):
             return
         removed = self.favorites.pop(row)
-        self.notify(f"Removed favorite: {removed.name}")
-        self._log_event(f"unfav [b]{removed.name}[/b]")
+        self.notify(f"Removed favorite: {removed.name}", markup=False)
+        self._log_event(f"unfav [b]{escape(removed.name)}[/b]")
         self._save_settings()
         self._rerender()
 
@@ -1588,7 +1630,7 @@ class CodenameApp(App[None]):
         text = raw.strip()
         if not text:
             return "Please enter a name."
-        slug = _slugify_name(text)
+        slug = slugify(text)
         if not slug:
             return "Name must contain at least one letter or digit."
         if any(f.slug == slug for f in self.favorites):
@@ -1602,7 +1644,7 @@ class CodenameApp(App[None]):
         name = raw.strip()
         if not name:
             return
-        slug = _slugify_name(name)
+        slug = slugify(name)
         if not slug:
             return
         suggestion = Suggestion(
@@ -1613,8 +1655,8 @@ class CodenameApp(App[None]):
             source_words=(name,),
         )
         self.favorites.append(suggestion)
-        self.notify(f"Added favorite: {name}")
-        self._log_event(f"fav [b]{name}[/b]")
+        self.notify(f"Added favorite: {name}", markup=False)
+        self._log_event(f"fav [b]{escape(name)}[/b]")
         self._save_settings()
         if self._favorites_mode:
             self._rerender()
@@ -1662,6 +1704,22 @@ class CodenameApp(App[None]):
         """
         binding = self._keymap.get(action)
         return keymap.key_display(binding.keys[0]) if binding else ""
+
+    def _log_settings_problem(self) -> None:
+        """Meldet eine defekte settings.json und wo ihr Inhalt jetzt liegt."""
+        kept = self._settings_store.set_aside
+        if kept is None:
+            return
+        self._log_event(
+            f"[yellow]settings.json was damaged[/yellow] - kept as {escape(str(kept))}, "
+            "starting with defaults"
+        )
+        self.notify(
+            f"settings.json was damaged. Your favorites are still in {kept.name}",
+            severity="warning",
+            timeout=15,
+            markup=False,
+        )
 
     def _log_user_themes(self) -> None:
         """Meldet geladene eigene Themes und jede Datei, die nicht geladen werden konnte."""
@@ -1725,7 +1783,7 @@ class CodenameApp(App[None]):
         before = self._settings_store.load()
         data = dict(before)
         data.update(result)
-        self._settings_store.save(data)
+        self._store_settings(data)
         changed = any(before.get(key) != data.get(key) for key in ("keymap_style", "keymap_vim"))
         if changed:
             self._log_event("keyboard settings saved - they apply after a restart")
@@ -1736,10 +1794,9 @@ class CodenameApp(App[None]):
         # ModalScreen-Isolation: bei offenem Modal alle App-Shortcuts abschalten.
         if len(self.screen_stack) > 1:
             return None
-        if action == "add_custom_favorite" and not self._favorites_mode:
-            # "+" gibt es nur in der Favoriten-Ansicht.
-            return None
-        return True
+        # "+" gibt es nur in der Favoriten-Ansicht. False blendet aus, None
+        # liesse die Taste ausgegraut im Footer stehen.
+        return action != "add_custom_favorite" or self._favorites_mode
 
     def on_suggestions_table_right_clicked(self, event: SuggestionsTable.RightClicked) -> None:
         """Oeffnet das Kontextmenue fuer die rechtsgeklickte Vorschlagszeile."""

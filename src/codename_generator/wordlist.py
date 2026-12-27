@@ -200,6 +200,7 @@ def load_user_themes(root: Path, taken: frozenset[str] = frozenset()) -> UserThe
         return UserThemes(themes={}, errors=())
     themes: dict[str, WordList] = {}
     errors: list[str] = []
+    languages = (*available_languages(), NEUTRAL_LANGUAGE)
     for path in sorted(root.glob("*.yaml")):
         if path.stem in taken:
             errors.append(f"{path.name}: the name '{path.stem}' is taken by a built-in theme")
@@ -209,8 +210,17 @@ def load_user_themes(root: Path, taken: frozenset[str] = frozenset()) -> UserThe
         except (OSError, ValueError, yaml.YAMLError) as exc:
             errors.append(f"{path.name}: {exc}")
             continue
-        if not theme.words:
+        if not any(theme.words):
             errors.append(f"{path.name}: no words")
+            continue
+        if not all(theme.words):
+            errors.append(f"{path.name}: 'words' has an empty entry")
+            continue
+        if theme.language not in languages:
+            # Sonst laedt das Theme, taucht aber in keiner Sprache der Liste auf.
+            errors.append(
+                f"{path.name}: unknown language '{theme.language}' (use {', '.join(languages)})"
+            )
             continue
         themes[path.stem] = replace(theme, custom=True)
     return UserThemes(themes=themes, errors=tuple(errors))

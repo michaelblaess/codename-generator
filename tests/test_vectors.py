@@ -22,10 +22,10 @@ from codename_generator.generator import (
     Pattern,
     Recipe,
     Suggestion,
-    _slugify,
     anchor_modifier_patterns,
     anchor_theme_patterns,
     normalize_letters,
+    slugify,
 )
 from codename_generator.grammar import inflect_attribute
 from codename_generator.phonetic import mutate
@@ -71,8 +71,8 @@ def _ids(cases: list[dict[str, Any]], key: str) -> list[str]:
 
 
 @pytest.mark.parametrize("case", _VECTORS["slugify"], ids=_ids(_VECTORS["slugify"], "input"))
-def test_slugify(case: dict[str, Any]) -> None:
-    assert _slugify(case["input"]) == case["expected"]
+def testslugify(case: dict[str, Any]) -> None:
+    assert slugify(case["input"]) == case["expected"]
 
 
 @pytest.mark.parametrize("case", _VECTORS["title"], ids=_ids(_VECTORS["title"], "input"))

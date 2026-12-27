@@ -183,7 +183,8 @@ words:
 Der Dateiname ist die Kennung des Themas (`fluesse.yaml` -> `--theme fluesse`), die Liste
 markiert es als *own*. Alle Schlüssel der mitgelieferten Themen gelten auch hier (`language`,
 `adjectives`, `verbs`, `patterns`, `mutate`, `default_mutation`). Eine Datei, die sich nicht
-lesen lässt, keine Wörter hat oder die Kennung eines mitgelieferten Themas trägt, wird
+lesen lässt, keine Wörter hat, eine unbekannte `language` nennt oder die Kennung eines
+mitgelieferten Themas trägt, wird
 übersprungen - die TUI meldet das im Protokoll, die Kommandozeile auf stderr. Eigene Themen
 bleiben aus *Random* heraus.
 
