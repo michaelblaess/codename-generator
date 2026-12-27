@@ -125,7 +125,11 @@ def test_plus_is_in_the_footer_only_for_favorites() -> None:
 
         assert plus() == []
         app._switch_theme(app.FAVORITES_ITEM_ID)
-        await pilot.pause(0.2)
+        # Die Fusszeile baut sich verzoegert neu auf, auf langsamen CI-Rechnern dauert das laenger.
+        for _ in range(100):
+            if plus():
+                break
+            await pilot.pause(0.05)
         assert plus() == [False]
 
     _run(steps)

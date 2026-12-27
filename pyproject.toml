@@ -55,7 +55,7 @@ codename-generator = "codename_generator.cli:main"
 codename = "codename_generator.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.11.14,<0.12.0"]
+requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"
 
 # Paketname auf PyPI ist codename-factory ("codename-generator" war zu nah an
