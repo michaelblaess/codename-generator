@@ -165,8 +165,10 @@ schreibt eine Datei, die die Webfassung importiert (*Importieren* in ihrer Merkl
 *Exportieren* kommt mit `--import-favorites` zurück. Auch eine `settings.json` taugt als
 Importdatei. Bekannte Namen werden übersprungen.
 
-Ein `*` neben einem Vorschlag bedeutet, dass eine phonetische Mutation angewendet wurde
-(`Pegasus -> Pegasos`, `Carnation -> Carnatiyn`, `Frankel -> Frankil`).
+Ein `*` in der Spalte `Mutated` bedeutet, dass eine phonetische Mutation angewendet wurde
+(`Pegasus -> Pegasos`, `Carnation -> Carnatiyn`, `Frankel -> Frankil`). Ein Stern in der
+Spalte `Fav` markiert Namen, die Du als Favorit gemerkt hast. Die App startet mit dem
+zuletzt benutzten Thema.
 
 ## Themen hinzufügen
 

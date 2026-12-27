@@ -158,8 +158,10 @@ uv run codename --import-favorites favorites.json          # web export or setti
 a file the web version imports (*Import* in its list), the web's *Export* goes back in with
 `--import-favorites`. A `settings.json` works as import file, too. Known names are skipped.
 
-A `*` next to a suggestion means a phonetic mutation was applied
-(`Pegasus -> Pegasos`, `Carnation -> Carnatiyn`, `Frankel -> Frankil`).
+A `*` in the `Mutated` column means a phonetic mutation was applied
+(`Pegasus -> Pegasos`, `Carnation -> Carnatiyn`, `Frankel -> Frankil`). A star in
+the `Fav` column marks names you saved as favorites. The app starts with the
+theme you used last.
 
 ## Adding themes
 
