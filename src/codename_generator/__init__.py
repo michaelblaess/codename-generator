@@ -1,5 +1,5 @@
 """Project codename generator with curated themes and phonetic mutations."""
 
-__version__ = "0.4.1"
+__version__ = "0.5.0"
 __author__ = "Michael Blaess"
 __year__ = "2026"
