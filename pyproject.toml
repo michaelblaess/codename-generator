@@ -1,6 +1,6 @@
 [project]
 name = "codename-factory"
-version = "0.5.0"
+version = "0.6.0"
 description = "Project codename generator with curated themes and phonetic mutations"
 readme = "README.md"
 license = "Apache-2.0"
