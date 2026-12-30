@@ -51,6 +51,14 @@ class WordList:
     genders: tuple[str, ...] = field(default_factory=tuple)
     # tones: Ton -> Woerter dieses Tons, als Paare, damit die Klasse hashbar bleibt.
     tones: tuple[tuple[str, tuple[str, ...]], ...] = field(default_factory=tuple)
+    # fields: Wortfeld -> seine Woerter ("time" -> Tock, Dial ...). `words` ist die
+    # Vereinigung aller Felder, `only_field` schraenkt ein Theme auf eines ein.
+    fields: tuple[tuple[str, tuple[str, ...]], ...] = field(default_factory=tuple)
+    # suffixes: Namensendungen, die ohne Leerzeichen anschliessen ("Tock" + "well").
+    suffixes: tuple[str, ...] = field(default_factory=tuple)
+    # overused: abgegriffene Namensteile, vor denen das Theme warnt. "smart" meint
+    # ein ganzes Wort, "-ify" ein Wortende, "my-" einen Wortanfang.
+    overused: tuple[str, ...] = field(default_factory=tuple)
     # custom: stammt aus dem Benutzerordner, nicht aus dem Paket.
     custom: bool = False
 
@@ -62,6 +70,11 @@ class WordList:
         wanted = set(tagged)
         return tuple(word for word in self.words if word in wanted)
 
+    @property
+    def field_names(self) -> tuple[str, ...]:
+        """Kennungen der Wortfelder, in der Reihenfolge der Datei."""
+        return tuple(name for name, _ in self.fields)
+
     def gender_of(self, word: str) -> str:
         """Liefert das Genus eines Theme-Worts (leer wenn unbekannt)."""
         if not self.genders:
@@ -71,6 +84,15 @@ class WordList:
         except ValueError:
             return ""
         return self.genders[index] if index < len(self.genders) else ""
+
+
+def only_field(theme: WordList, name: str) -> WordList:
+    """Das Theme mit den Woertern eines Wortfelds. Kennt es das Feld nicht, bleibt es ganz."""
+    words = next((words for key, words in theme.fields if key == name), ())
+    if not words:
+        return theme
+    genders = tuple(theme.gender_of(word) for word in words)
+    return replace(theme, words=words, genders=genders if any(genders) else ())
 
 
 def _load_yaml(path: Path) -> dict[str, object]:
@@ -114,6 +136,37 @@ def _parse_words(raw: object, path: Path) -> _ParsedWords:
     )
 
 
+@dataclass(frozen=True)
+class _ParsedFields:
+    words: _ParsedWords
+    fields: tuple[tuple[str, tuple[str, ...]], ...]
+
+
+def _parse_fields(raw: object, base: _ParsedWords, path: Path) -> _ParsedFields:
+    """Liest `fields` und vereinigt seine Woerter mit `words`, jedes Wort einmal.
+
+    Ein Wort darf in mehreren Feldern stehen, sein Genus kommt vom ersten
+    Eintrag, der eines nennt.
+    """
+    if raw is None:
+        return _ParsedFields(words=base, fields=())
+    if not isinstance(raw, dict):
+        raise ValueError(f"'fields' must be a mapping in {path}")
+    genders = dict(zip(base.words, base.genders or ("",) * len(base.words), strict=True))
+    fields: list[tuple[str, tuple[str, ...]]] = []
+    for name, entries in raw.items():
+        parsed = _parse_words(entries, path)
+        marks = parsed.genders or ("",) * len(parsed.words)
+        for word, gender in zip(parsed.words, marks, strict=True):
+            genders[word] = genders.get(word) or gender
+        fields.append((str(name), tuple(dict.fromkeys(parsed.words))))
+    marks = tuple(genders.values())
+    return _ParsedFields(
+        words=_ParsedWords(words=tuple(genders), genders=marks if any(marks) else ()),
+        fields=tuple(fields),
+    )
+
+
 def _parse_tones(
     raw: object, words: tuple[str, ...], path: Path
 ) -> tuple[tuple[str, tuple[str, ...]], ...]:
@@ -144,7 +197,8 @@ def _parse_tones(
 
 def _wordlist_from_path(path: Path, language: str = DEFAULT_LANGUAGE) -> WordList:
     data = _load_yaml(path)
-    parsed = _parse_words(data.get("words", []), path)
+    fielded = _parse_fields(data.get("fields"), _parse_words(data.get("words", []), path), path)
+    parsed = fielded.words
     return WordList(
         slug=path.stem,
         name=str(data.get("name", path.stem)),
@@ -158,6 +212,9 @@ def _wordlist_from_path(path: Path, language: str = DEFAULT_LANGUAGE) -> WordLis
         language=str(data.get("language", language)),
         genders=parsed.genders,
         tones=_parse_tones(data.get("tones"), parsed.words, path),
+        fields=fielded.fields,
+        suffixes=_str_tuple(data.get("suffixes")),
+        overused=_str_tuple(data.get("overused")),
     )
 
 

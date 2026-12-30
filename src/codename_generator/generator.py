@@ -11,7 +11,7 @@ from pathlib import Path
 from codename_generator.coinage import CoinModel, blend_pairs, coin_words
 from codename_generator.grammar import GERMAN, inflect_attribute
 from codename_generator.phonetic import mutate
-from codename_generator.scoring import NameFilter, matches, sound_score
+from codename_generator.scoring import NameFilter, matches, sound_score, worn_parts
 from codename_generator.wordlist import (
     DEFAULT_LANGUAGE,
     NEUTRAL_LANGUAGE,
@@ -20,6 +20,7 @@ from codename_generator.wordlist import (
     load_all_modifiers,
     load_themes,
     load_user_themes,
+    only_field,
 )
 
 RANDOM_THEME_SLUG = "random"
@@ -43,6 +44,8 @@ class Pattern(StrEnum):
     # "Sitemap" darf im Deutschen kein "Sitemaper" werden.
     ANCHOR_THEME = "anchor-theme"
     THEME_ANCHOR = "theme-anchor"
+    # Theme-Wort und Namensendung in einem Wort ("Tockwell", "Stempelmeier").
+    THEME_SUFFIX = "theme-suffix"
 
 
 class VariantKeep(StrEnum):
@@ -116,7 +119,11 @@ PATTERN_WORD_COUNT: dict[Pattern, int] = {
     Pattern.ADJ_VERB_THEME: 3,
     Pattern.ANCHOR_THEME: 2,
     Pattern.THEME_ANCHOR: 2,
+    Pattern.THEME_SUFFIX: 1,
 }
+
+# Laengere Woerter bekommen keine Endung - "Lighthousewell" spricht niemand.
+SUFFIX_MAX_WORD = 7
 
 # Zwei-Wort-Patterns, deren Modifier VOR dem Theme-Wort steht. Beim eigenen
 # Wort heisst das: das Wort steht hinten ("Silent Sitemap").
@@ -156,6 +163,33 @@ def _two_word_patterns(language: str) -> tuple[Pattern, ...]:
 def _three_word_pattern(language: str) -> Pattern:
     """Drei-Wort-Pattern der Sprache (Fallback: die englische Wortstellung)."""
     return _THREE_WORD_PATTERN_BY_LANGUAGE.get(language, Pattern.ADJ_THEME_VERB)
+
+
+def takes_suffix(word: str, suffix: str) -> bool:
+    """Ob sich eine Endung sauber an ein Wort haengen laesst.
+
+    Nur kurze, einteilige Woerter, und kein doppelter Buchstabe an der Naht
+    ("Reel" + "ling"). Ein Wort, das die Endung schon traegt, bekommt sie nicht
+    noch einmal ("Tagwerk" + "werk").
+    """
+    return (
+        bool(suffix)
+        and word.isalpha()
+        and len(word) <= SUFFIX_MAX_WORD
+        and word[-1].lower() != suffix[0].lower()
+        and not word.lower().endswith(suffix.lower())
+    )
+
+
+def resolve_pattern(
+    declared: tuple[Pattern, ...], index: int, theme_word: str, suffix: str
+) -> Pattern:
+    """Das Pattern eines Recipes. Passt die Endung nicht zum Wort, gilt ein anderes des Themes."""
+    pattern = declared[index % len(declared)]
+    if pattern != Pattern.THEME_SUFFIX or takes_suffix(theme_word, suffix):
+        return pattern
+    others = tuple(p for p in declared if p != Pattern.THEME_SUFFIX)
+    return others[index % len(others)] if others else Pattern.THEME_ONLY
 
 
 def anchor_modifier_patterns(language: str, position: AnchorPosition) -> tuple[Pattern, ...]:
@@ -199,6 +233,8 @@ class Recipe:
     mutation_seed: int
     # Eigenes Wort bei ANCHOR_THEME / THEME_ANCHOR, sonst leer.
     anchor: str = ""
+    # Namensendung bei THEME_SUFFIX - leer, wenn das Theme keine Endungen hat.
+    suffix: str = ""
 
 
 @dataclass(frozen=True)
@@ -273,7 +309,9 @@ def _capitalize(word: str) -> str:
     return "".join(result)
 
 
-def _visible_modifier(pattern: Pattern, adjective: str, verb: str, agent: str) -> tuple[str, str]:
+def _visible_modifier(
+    pattern: Pattern, adjective: str, verb: str, agent: str, suffix: str = ""
+) -> tuple[str, str]:
     """Position und Modifier, die ein Zwei-Wort-Pattern tatsaechlich im Namen zeigt.
 
     Die Position gehoert mit in den Schluessel, das Pattern nicht: manche Woerter
@@ -284,6 +322,8 @@ def _visible_modifier(pattern: Pattern, adjective: str, verb: str, agent: str) -
         return ("prefix", adjective.lower())
     if pattern == Pattern.VERB_THEME:
         return ("prefix", verb.lower())
+    if pattern == Pattern.THEME_SUFFIX:
+        return ("joined", suffix.lower())
     # THEME_VERB und THEME_AGENT haengen an, ohne Agent-Pool das Verb.
     return ("suffix", agent.lower() if pattern == Pattern.THEME_AGENT and agent else verb.lower())
 
@@ -293,6 +333,8 @@ def _compose_name(pattern: Pattern, theme_word: str, modifiers: tuple[str, ...])
     mods = list(modifiers)
     if pattern == Pattern.THEME_ONLY:
         return theme_word
+    if pattern == Pattern.THEME_SUFFIX:
+        return f"{theme_word}{mods[0]}" if mods else theme_word
     if pattern in (Pattern.THEME_VERB, Pattern.THEME_AGENT, Pattern.THEME_ANCHOR):
         return f"{theme_word} {mods[0]}" if mods else theme_word
     if pattern == Pattern.ADJ_THEME_VERB:
@@ -316,6 +358,11 @@ def _patterns_from_strings(values: tuple[str, ...]) -> tuple[Pattern, ...]:
         except ValueError:
             continue
     return tuple(result)
+
+
+def _merged_overused(first: WordList, second: WordList | None) -> tuple[str, ...]:
+    """Warnlisten zweier Themes zusammen, jeder Eintrag einmal."""
+    return tuple(dict.fromkeys((*first.overused, *(second.overused if second else ()))))
 
 
 def effective_language(theme: WordList, language: str | None = None) -> str:
@@ -383,6 +430,8 @@ class StackRequest:
     letters: str = ""
     # Zusaetze bevorzugt mit dem Anfangsbuchstaben des Theme-Worts (Alliteration).
     alliterate: bool = False
+    # Wortfeld, auf das Theme und Partner eingeschraenkt werden - leer = alle Woerter.
+    field: str = ""
 
 
 @dataclass(frozen=True)
@@ -413,6 +462,8 @@ class Presented:
     recipe: Recipe
     suggestion: Suggestion
     score: int
+    # Abgegriffene Namensteile laut Warnliste des Themes.
+    worn: tuple[str, ...] = ()
 
 
 @dataclass
@@ -526,6 +577,7 @@ class Generator:
         verbs: tuple[str, ...],
         agents: tuple[str, ...],
         exclude: Recipe | None = None,
+        suffixes: tuple[str, ...] = (),
     ) -> list[Recipe]:
         """Recipes mit festem Theme-Wort und wechselnden Zusaetzen, ohne sichtbare Dublette.
 
@@ -540,9 +592,13 @@ class Generator:
         seen_three: set[tuple[str, str]] = set()
         pattern_choices = len(two_word_patterns)
         if exclude is not None:
-            excluded = two_word_patterns[exclude.pattern_index % pattern_choices]
+            excluded = resolve_pattern(
+                two_word_patterns, exclude.pattern_index, theme_word, exclude.suffix
+            )
             seen_two.add(
-                _visible_modifier(excluded, exclude.adjective, exclude.verb, exclude.agent)
+                _visible_modifier(
+                    excluded, exclude.adjective, exclude.verb, exclude.agent, exclude.suffix
+                )
             )
             seen_three.add((exclude.adjective.lower(), exclude.verb.lower()))
         attempts = 0
@@ -553,8 +609,9 @@ class Generator:
             verb = self.rng.choice(verbs)
             agent = self.rng.choice(agents) if agents else ""
             pattern_index = self.rng.randrange(pattern_choices)
-            pattern = two_word_patterns[pattern_index]
-            key_two = _visible_modifier(pattern, adjective, verb, agent)
+            suffix = self.rng.choice(suffixes) if suffixes else ""
+            pattern = resolve_pattern(two_word_patterns, pattern_index, theme_word, suffix)
+            key_two = _visible_modifier(pattern, adjective, verb, agent, suffix)
             key_three = (adjective.lower(), verb.lower())
             if key_two in seen_two or key_three in seen_three:
                 continue
@@ -569,6 +626,7 @@ class Generator:
                     pattern_index=pattern_index,
                     mutation_roll=self.rng.random(),
                     mutation_seed=self.rng.randrange(_SEED_CEILING),
+                    suffix=suffix,
                 )
             )
         return recipes
@@ -624,6 +682,7 @@ class Generator:
             default_mutation=partner.default_mutation,
             language=effective_language(partner, language),
             genders=partner.genders,
+            overused=partner.overused,
         )
 
     def generate_anchored_recipes(
@@ -683,6 +742,7 @@ class Generator:
             default_mutation=second.default_mutation,
             language=effective_language(second, language),
             genders=second.genders,
+            overused=_merged_overused(first, second),
         )
 
     def generate_crossed_recipes(
@@ -750,6 +810,7 @@ class Generator:
             words=tuple(coined),
             mutate=False,
             language=effective_language(theme, language),
+            overused=_merged_overused(theme, partner),
         )
 
     def blended_theme(
@@ -775,6 +836,7 @@ class Generator:
             mutate=False,
             language=effective_language(second, language),
             genders=genders if any(genders) else (),
+            overused=_merged_overused(first, second),
         )
 
     def acronym_theme(
@@ -800,6 +862,7 @@ class Generator:
             mutate=False,
             language=lang,
             genders=genders if any(genders) else (),
+            overused=theme.overused,
         )
 
     def _acronym_candidates(
@@ -967,6 +1030,9 @@ class Generator:
                     pattern_index=self.rng.randrange(pattern_choices),
                     mutation_roll=self.rng.random(),
                     mutation_seed=self.rng.randrange(_SEED_CEILING),
+                    # Zuletzt gezogen und nur mit Endungen: die Zugfolge aller
+                    # anderen Themes bleibt dieselbe.
+                    suffix=self.rng.choice(theme.suffixes) if theme.suffixes else "",
                 )
             )
         return recipes
@@ -998,7 +1064,7 @@ class Generator:
         declared = _patterns_from_strings(theme.patterns)
         # Ein Theme, das nur einzelne Woerter kennt (Power words), hat nichts
         # zum Variieren - jeder Name waere wieder dasselbe Wort.
-        if declared and all(PATTERN_WORD_COUNT[p] <= 1 for p in declared):
+        if declared and all(p == Pattern.THEME_ONLY for p in declared):
             return []
         return self._modifier_recipes(
             base.theme_word,
@@ -1008,6 +1074,7 @@ class Generator:
             self._theme_pool(theme, lang, "verbs", tone),
             self._modifier_pool(lang, "agents", tone),
             exclude=base,
+            suffixes=theme.suffixes,
         )
 
     def _variant_theme_words(self, base: Recipe, theme: WordList, count: int) -> list[Recipe]:
@@ -1035,6 +1102,7 @@ class Generator:
                     mutation_roll=self.rng.random(),
                     mutation_seed=self.rng.randrange(_SEED_CEILING),
                     anchor=base.anchor,
+                    suffix=base.suffix,
                 )
             )
         return recipes
@@ -1054,7 +1122,9 @@ class Generator:
         if theme.patterns:
             declared = _patterns_from_strings(theme.patterns)
             if declared:
-                return declared[recipe.pattern_index % len(declared)]
+                return resolve_pattern(
+                    declared, recipe.pattern_index, recipe.theme_word, recipe.suffix
+                )
 
         # Das eigene Wort zaehlt immer als eines - sonst fuellt "Sitemap Tool" das
         # Budget allein und die Liste zeigt dreissigmal denselben Namen.
@@ -1133,6 +1203,9 @@ class Generator:
             case Pattern.ADJ_VERB_THEME:
                 name = f"{adjective} {attributive_verb} {rendered}"
                 sources = (recipe.theme_word, adjective, attributive_verb)
+            case Pattern.THEME_SUFFIX:
+                name = f"{rendered}{recipe.suffix}"
+                sources = (recipe.theme_word, recipe.suffix)
             # Der Anker bleibt ungebeugt, er ist ein Name und kein Attribut.
             case Pattern.ANCHOR_THEME:
                 name = f"{recipe.anchor} {rendered}"
@@ -1185,12 +1258,9 @@ class Generator:
         Hier laufen Methode, Mix-Partner, Ton und Akronym zusammen - TUI, CLI und
         (als Port) das Web bauen ihre Themenansicht nur ueber diesen Weg.
         """
-        theme, partner, lang, tone = (
-            request.theme,
-            request.partner,
-            request.language,
-            request.tone,
-        )
+        theme = only_field(request.theme, request.field)
+        partner = only_field(request.partner, request.field) if request.partner else None
+        lang, tone = request.language, request.tone
         count = request.count
         if request.method == Method.COINED:
             coined = self.coined_theme(theme, count, lang, partner)
@@ -1236,7 +1306,14 @@ class Generator:
             if suggestion.name in seen:
                 continue
             seen.add(suggestion.name)
-            result.append(Presented(recipe, suggestion, sound_score(suggestion.name, lang)))
+            result.append(
+                Presented(
+                    recipe,
+                    suggestion,
+                    sound_score(suggestion.name, lang),
+                    worn_parts(suggestion.name, theme.overused),
+                )
+            )
         if options.sort_by_score:
             result.sort(key=lambda item: -item.score)
         return result[: options.limit] if options.limit else result

@@ -8,6 +8,8 @@ TypeScript-Port dieselben Zahlen liefert.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -150,3 +152,24 @@ def matches(name: str, name_filter: NameFilter, language: str) -> bool:
     if name_filter.max_syllables and name_syllables(name, language) > name_filter.max_syllables:
         return False
     return not (name_filter.alliteration and not is_alliteration(name))
+
+
+def worn_parts(name: str, overused: Sequence[str]) -> tuple[str, ...]:
+    """Abgegriffene Teile, die in einem Namen stecken, in der Reihenfolge der Liste.
+
+    "smart" trifft ein ganzes Wort, "-ify" ein Wortende, "my-" einen Wortanfang.
+    Ein Wort, das nur aus der Endung besteht, zaehlt nicht als Treffer.
+    """
+    words = [word for word in re.split(r"[\s-]+", name.lower()) if word]
+
+    def found(part: str) -> bool:
+        core = part.strip("-").lower()
+        if not core:
+            return False
+        if part.startswith("-"):
+            return any(word.endswith(core) and word != core for word in words)
+        if part.endswith("-"):
+            return any(word.startswith(core) and word != core for word in words)
+        return core in words
+
+    return tuple(part for part in overused if found(part))

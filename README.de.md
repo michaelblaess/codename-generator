@@ -19,15 +19,15 @@
 [![CI](https://github.com/michaelblaess/codename-generator/actions/workflows/ci.yml/badge.svg)](https://github.com/michaelblaess/codename-generator/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.13-blue?logo=python&logoColor=white)](https://www.python.org/)
-[![Themes](https://img.shields.io/badge/themes-25-yellow)](src/codename_generator/data/themes)
+[![Themes](https://img.shields.io/badge/themes-27-yellow)](src/codename_generator/data/themes)
 
 Ein Codename-Generator für das Terminal. Wähle ein Thema (griechische Götter, Rennpferde, Edelsteine, Sternbilder, ...) und erhalte einen Stapel einzigartiger Vorschläge (10 bis 40, frei wählbar), kombiniert mit Adjektiv- oder Verb-Modifikatoren und optionalen phonetischen Mutationen.
 
 ## Themen
 
-Griechische Götter · Ägyptische Götter · Nordische Götter · Sternbilder · Tierkreiszeichen · Tiere · Gefährliche Tiere · Rennpferde · Blumen · Edelsteine · Berge · Pilze · Historische Schiffe · Wahrzeichen · Dev · Flugsicherung · Game titles · Random (gepoolt)
+Griechische Götter · Ägyptische Götter · Nordische Götter · Sternbilder · Tierkreiszeichen · Tiere · Gefährliche Tiere · Rennpferde · Blumen · Edelsteine · Berge · Pilze · Historische Schiffe · Wahrzeichen · Dev · Flugsicherung · Game titles · App names · Random (gepoolt)
 
-Deutsche Themen (`language: de`): Tierwelt · Sagenwesen · Wetter und Landschaft · Spieletitel · Random (DE)
+Deutsche Themen (`language: de`): Tierwelt · Sagenwesen · Wetter und Landschaft · Spieletitel · App-Namen · Random (DE)
 
 Themen, deren Wörter Eigennamen sind (griechische/ägyptische/nordische Götter,
 Rennpferde, Berge, Wahrzeichen, historische Schiffe), stehen auf
@@ -35,10 +35,16 @@ Rennpferde, Berge, Wahrzeichen, historische Schiffe), stehen auf
 und übernehmen die Modifikatoren der gewählten - `Silent Secretariat` auf
 Englisch, `Stiller Secretariat` auf Deutsch.
 
-Vier Themen nutzen ihre eigenen kuratierten Wort-Pools:
+Mehrere Themen nutzen ihre eigenen kuratierten Wort-Pools:
 
 - **Game titles** - Namen für Spiele, ein Substantiv mit typischer zweiter Hälfte oder ein
   Adjektiv davor (`Star Rally`, `Comet Gambit`, `Lucky Hedgehog`). Startet ohne Mutation.
+- **App names** und **App-Namen** - Namen für Apps und Werkzeuge. Über der Liste wählst Du
+  unter *App is about*, worum es geht: Zeit, Daten, Web, Medien oder Bauen. Kurze Wörter
+  bekommen eine Namensendung (`Tockwell`, `Stempelmeier`), sonst folgt ein zweites Wort oder
+  ein Adjektiv steht davor (`Copper Dial`, `Emsiger Gong`). Steckt ein abgegriffener Teil im
+  Namen (`smart`, `track`, `-ify`), steht er in der Spalte *Worn*. Das kommt vor allem beim
+  eigenen Wort vor. Ob ein Name als Marke frei ist, prüft das Programm nicht.
 - **Spieletitel** - das deutsche Gegenstück, zusammengesetzte Wörter allein oder mit Adjektiv
   (`Sternensprung`, `Kniffliger Sternenhafen`).
 - **Evocative** - ein markantes Adjektiv + ein emotional aufgeladenes Substantiv
@@ -156,6 +162,8 @@ uv run codename -t greek-gods --method coined --words 1    # Athelion, Leidon ..
 uv run codename -t greek-gods --mix constellations --method blend --words 1
 uv run codename -t animals --method acronym --letters SM   # Silent Marten ...
 uv run codename -t animals --initial s --max-syllables 3 --alliteration --sort
+uv run codename -t app-names --field time                  # Tockwell, Punchwright ...
+uv run codename -w Smart -t app-names                      # nennt abgegriffene Teile
 uv run codename --export-favorites favoriten.json          # für die Webfassung
 uv run codename --import-favorites favoriten.json          # Web-Export oder settings.json
 ```
@@ -186,9 +194,24 @@ words:
   - Elbe|f
 ```
 
+Statt `words` oder zusätzlich dazu kann ein Thema Wortfelder haben, dazu Namensendungen und
+eine Warnliste, so wie *App names*:
+
+```yaml
+name: Cafés
+language: de
+patterns: [theme-suffix, adj-theme]
+suffixes: [stube, hof]         # Mokka + stube = Mokkastube, nur bei Wörtern bis 7 Buchstaben
+overused: [coffee, -ino, my-]  # ganzes Wort, Wortende, Wortanfang
+fields:
+  hot: [Mokka|m, Tee|m]
+  cold: [Saft|m, Eis|n]
+```
+
 Der Dateiname ist die Kennung des Themas (`fluesse.yaml` -> `--theme fluesse`), die Liste
 markiert es als *own*. Alle Schlüssel der mitgelieferten Themen gelten auch hier (`language`,
-`adjectives`, `verbs`, `patterns`, `mutate`, `default_mutation`). Eine Datei, die sich nicht
+`adjectives`, `verbs`, `patterns`, `mutate`, `default_mutation`, `fields`, `suffixes`,
+`overused`). Eine Datei, die sich nicht
 lesen lässt, keine Wörter hat, eine unbekannte `language` nennt oder die Kennung eines
 mitgelieferten Themas trägt, wird
 übersprungen - die TUI meldet das im Protokoll, die Kommandozeile auf stderr. Eigene Themen

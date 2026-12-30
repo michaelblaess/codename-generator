@@ -55,3 +55,26 @@ def test_mix_kreuzt_zwei_themen() -> None:
     sterne = Generator.load().themes["constellations"].words
     # Ohne --mix kaemen reine Berg-Namen - jede Zeile muss ein Sternbild tragen.
     assert all(any(stern in line for stern in sterne) for line in zeilen), out
+
+
+def test_field_limits_the_theme() -> None:
+    first = _run_cli("-t", "app-names", "--field", "time", "-n", "5", "--seed", "1")
+    assert len(first.strip().splitlines()) == 5
+
+
+def test_unknown_field_is_an_error() -> None:
+    for theme, hint in (("app-names", "time, data"), ("animals", "has no fields")):
+        result = subprocess.run(
+            [sys.executable, "-m", "codename_generator.cli", "-t", theme, "--field", "cooking"],
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            timeout=60,
+            check=False,
+        )
+        assert result.returncode == 2
+        assert hint in result.stderr.decode("utf-8")
+
+
+def test_worn_word_is_named() -> None:
+    out = _run_cli("-w", "Smart", "-t", "app-names", "-n", "3", "--seed", "1")
+    assert out.count("(worn: smart)") == 3

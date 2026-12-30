@@ -30,7 +30,13 @@ from codename_generator.generator import (
 )
 from codename_generator.grammar import inflect_attribute
 from codename_generator.phonetic import mutate
-from codename_generator.scoring import NameFilter, matches, name_syllables, sound_score
+from codename_generator.scoring import (
+    NameFilter,
+    matches,
+    name_syllables,
+    sound_score,
+    worn_parts,
+)
 from codename_generator.wordlist import WordList
 
 _T = TypeVar("_T")
@@ -120,6 +126,7 @@ def test_render(case: dict[str, Any]) -> None:
         mutation_roll=1.0,
         mutation_seed=0,
         anchor=raw.get("anchor", ""),
+        suffix=raw.get("suffix", ""),
     )
     suggestion = generator.render(
         recipe,
@@ -229,3 +236,8 @@ def test_acronym_patterns(case: dict[str, Any]) -> None:
         _LOADED.themes[case["theme"]], case["letters"], case["language"], case["tone"]
     )
     assert list(theme.patterns) == case["expected"]
+
+
+@pytest.mark.parametrize("case", _VECTORS["worn"], ids=_ids(_VECTORS["worn"], "name"))
+def test_worn(case: dict[str, Any]) -> None:
+    assert list(worn_parts(case["name"], case["overused"])) == case["expected"]

@@ -62,7 +62,13 @@ from codename_generator.keymap_screen import KeymapScreen
 from codename_generator.scoring import NameFilter, sound_score
 from codename_generator.settings import JsonSettingsStore
 from codename_generator.settings_screen import CodenameSettingsScreen
-from codename_generator.wordlist import DEFAULT_LANGUAGE, NEUTRAL_LANGUAGE, TONES, WordList
+from codename_generator.wordlist import (
+    DEFAULT_LANGUAGE,
+    NEUTRAL_LANGUAGE,
+    TONES,
+    WordList,
+    only_field,
+)
 
 # Auswahlwert "kein Partner-Thema" - der Custom Seed zieht dann Adjektive und
 # Verben. Ein leerer String taugt nicht, Select behandelt ihn wie "nichts".
@@ -103,6 +109,18 @@ TONE_LABELS: dict[str, str] = {
     "swift": "Swift",
     "calm": "Calm",
     "fierce": "Fierce",
+}
+
+# Auswahlwert "alle Wortfelder" - gleicher Grund wie beim Ton.
+FIELD_ANY = "__any__"
+# Anzeigenamen der mitgelieferten Wortfelder. Eigene Themes duerfen eigene
+# Felder haben, die stehen mit ihrer Kennung da.
+FIELD_LABELS: dict[str, str] = {
+    "time": "Time & planning",
+    "data": "Data & storage",
+    "web": "Web & network",
+    "media": "Media & art",
+    "dev": "Building & tools",
 }
 
 # Silbengrenze als String - on_select_changed wertet nur Strings aus.
@@ -301,6 +319,21 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
     #initial-input {
         width: 13;
     }
+    #field-bar {
+        height: 1;
+        margin-bottom: 1;
+    }
+    #field-bar.hidden {
+        display: none;
+    }
+    #field-label {
+        width: auto;
+        margin-right: 1;
+        color: $text-muted;
+    }
+    #field-select {
+        width: 22;
+    }
     #letters-input.hidden {
         display: none;
     }
@@ -354,6 +387,8 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         # Virtuelle Themes je Stapel (Kunstwoerter, Kofferwoerter, Akronym, Mix) -
         # sie entstehen mit ihren Recipes und muessen mit ihnen zusammenbleiben.
         self._stack_themes: dict[str, WordList] = {}
+        # Wortfelder, die gerade im Auswahlfeld stehen.
+        self._shown_fields: tuple[str, ...] = ()
         # Recipes in der angezeigten Reihenfolge (nach Filter und Sortierung).
         self._shown_recipes: list[Recipe] = []
 
@@ -374,6 +409,8 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         self._letters = normalize_letters(str(settings.get("acronym_letters", "")))
         tone = str(settings.get("tone", ""))
         self._tone = tone if tone in TONES else ""
+        # Wortfeld der App-Themes: leer = alle. Ein Theme ohne dieses Feld bleibt ganz.
+        self._field = str(settings.get("field", ""))
         self._name_filter = NameFilter(
             initial=self._clean_initial(str(settings.get("filter_initial", ""))),
             max_syllables=self._coerce_syllables(settings.get("filter_max_syllables")),
@@ -499,6 +536,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
                 "method": self._method.value,
                 "acronym_letters": self._letters,
                 "tone": self._tone,
+                "field": self._field,
                 "filter_initial": self._name_filter.initial,
                 "filter_max_syllables": self._name_filter.max_syllables,
                 "filter_alliteration": self._name_filter.alliteration,
@@ -631,12 +669,23 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
             with Vertical(id="right-pane"):
                 yield Static(id="info")
                 yield from self._compose_method_bar()
+                with Horizontal(id="field-bar", classes="hidden"):
+                    yield Static("App is about", id="field-label")
+                    field_select = Select(
+                        self._field_options(),
+                        value=self._active_field() or FIELD_ANY,
+                        allow_blank=False,
+                        compact=True,
+                        id="field-select",
+                    )
+                    field_select.tooltip = "Only words from this field, e.g. time for a timesheet"
+                    yield field_select
                 table: SuggestionsTable = SuggestionsTable(
                     cursor_type="row",
                     zebra_stripes=True,
                     id="suggestions",
                 )
-                table.add_columns("#", "Name", "Slug", "Pattern", "Sound", "Mutated", "Fav")
+                table.add_columns("#", "Name", "Slug", "Pattern", "Sound", "Mutated", "Fav", "Worn")
                 yield table
                 yield HorizontalSplitter(target_id="suggestions", min_size=6)
                 yield RichLog(id="log", wrap=False, highlight=True, markup=True)
@@ -818,7 +867,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         if self._seed_partner:
             return self.generator.anchored_theme(
                 self._custom_seed,
-                self.generator.themes[self._seed_partner],
+                only_field(self.generator.themes[self._seed_partner], self._field),
                 self.content_language,
                 self._seed_position,
             )
@@ -831,7 +880,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         if self._seed_partner:
             return self.generator.generate_anchored_recipes(
                 self._custom_seed,
-                self.generator.themes[self._seed_partner],
+                only_field(self.generator.themes[self._seed_partner], self._field),
                 count=self._pool_count(),
                 position=self._seed_position,
             )
@@ -940,6 +989,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         """
         # "+" gibt es nur in der Favoriten-Ansicht - der Footer zieht nach.
         self.refresh_bindings()
+        self._sync_field_bar()
         if self._favorites_mode:
             self._render_favorites()
             return
@@ -983,7 +1033,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         table = self.query_one("#suggestions", DataTable)
         table.clear()
         if not shown:
-            table.add_row("", empty_text, "", "", "", "", "")
+            table.add_row("", empty_text, "", "", "", "", "", "")
             return
         kept = {favorite.slug for favorite in self.favorites}
         for i, item in enumerate(shown, 1):
@@ -996,6 +1046,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
                 str(item.score),
                 "*" if s.mutated else "",
                 FAVORITE_MARK if s.slug in kept else "",
+                escape(", ".join(item.worn)),
             )
 
     def _empty_text(self) -> str:
@@ -1018,7 +1069,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         table = self.query_one("#suggestions", DataTable)
         table.clear()
         if not self.suggestions:
-            table.add_row("", "(no favorites yet)", "", "", "", "", "")
+            table.add_row("", "(no favorites yet)", "", "", "", "", "", "")
         else:
             for i, s in enumerate(self.suggestions, 1):
                 score = sound_score(s.name, self.content_language)
@@ -1030,6 +1081,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
                     str(score),
                     "*" if s.mutated else "",
                     FAVORITE_MARK,
+                    "",
                 )
         self._update_info()
 
@@ -1058,6 +1110,8 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
             parts.append(self._letters)
         if self._tone:
             parts.append(f"tone={self._tone}")
+        if self._theme_field():
+            parts.append(f"field={self._field}")
         if self._name_filter.active:
             parts.append("pool")
         if self._name_filter.alliteration:
@@ -1084,11 +1138,63 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
                 tone=self._tone,
                 letters=self._letters,
                 alliterate=self._name_filter.alliteration,
+                field=self._theme_field(),
             )
         )
         key = self._theme_key()
         self._stack_themes[key] = stack.theme
         self._recipes[key] = stack.recipes
+
+    def _field_names(self) -> tuple[str, ...]:
+        """Wortfelder, die in der aktuellen Ansicht waehlbar sind.
+
+        Sie kommen vom Theme und seinem Mix-Partner, beim eigenen Wort vom
+        Partner-Theme. Varianten haengen an ihrem Treffer und kennen keine Auswahl.
+        """
+        if self._favorites_mode or self._variant_mode:
+            return ()
+        if self._seed_mode:
+            return self._fields_of(self._seed_partner)
+        return self._theme_view_fields()
+
+    def _fields_of(self, *slugs: str) -> tuple[str, ...]:
+        """Wortfelder dieser Themes, jedes einmal. Leere Slugs zaehlen nicht."""
+        themes = self.generator.themes
+        return tuple(dict.fromkeys(n for slug in slugs if slug for n in themes[slug].field_names))
+
+    def _theme_view_fields(self) -> tuple[str, ...]:
+        """Wortfelder der Themenansicht, egal welche Ansicht gerade offen ist."""
+        return self._fields_of(self.theme_slug, self._mix_partner if self._uses_partner() else "")
+
+    def _theme_field(self) -> str:
+        """Das Wortfeld fuer den Stapel der Themenansicht.
+
+        Haengt bewusst nicht an der offenen Ansicht: der Stapel wird auch aus dem
+        Custom Seed heraus erneuert, sein Cache-Schluessel muss dann derselbe sein.
+        """
+        return self._field if self._field in self._theme_view_fields() else ""
+
+    def _active_field(self) -> str:
+        """Das gemerkte Wortfeld, wenn die aktuelle Ansicht es kennt - sonst leer."""
+        return self._field if self._field in self._field_names() else ""
+
+    def _field_options(self) -> list[tuple[Content, str]]:
+        """Auswahl der Wortfelder. Eigene Themes koennen beliebige Kennungen haben."""
+        return [
+            (Content("Anything"), FIELD_ANY),
+            *((Content(FIELD_LABELS.get(name, name)), name) for name in self._field_names()),
+        ]
+
+    def _sync_field_bar(self) -> None:
+        """Zeigt die Wortfeld-Zeile nur, wo es Felder gibt, mit den Feldern der Ansicht."""
+        names = self._field_names()
+        self.query_one("#field-bar", Horizontal).set_class(not names, "hidden")
+        if not names or names == self._shown_fields:
+            return
+        self._shown_fields = names
+        select = self.query_one("#field-select", Select)
+        select.set_options(self._field_options())
+        select.value = self._active_field() or FIELD_ANY
 
     def _mix_options(self) -> list[tuple[Content, str]]:
         """Auswahl fuer den Mix: keiner, die Themes der Sprache, dann die der anderen.
@@ -1450,6 +1556,15 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
             self._recipes.pop(CUSTOM_SEED_SLUG, None)
             self._ensure_seed_recipes()
             self._apply_view_change(f"tone -> [b]{tone or 'any'}[/b]")
+        elif event.select.id == "field-select":
+            name = "" if event.value == FIELD_ANY else event.value
+            if name == self._active_field() or (name and name not in self._field_names()):
+                return
+            self._field = name
+            # Der Partner des eigenen Worts hat jetzt andere Woerter.
+            self._recipes.pop(CUSTOM_SEED_SLUG, None)
+            self._ensure_seed_recipes()
+            self._apply_view_change(f"app field -> [b]{escape(name) or 'any'}[/b]")
         elif event.select.id == "syllable-select":
             syllables = self._coerce_syllables(event.value)
             if syllables == self._name_filter.max_syllables:

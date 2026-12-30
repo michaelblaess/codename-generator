@@ -19,15 +19,15 @@
 [![CI](https://github.com/michaelblaess/codename-generator/actions/workflows/ci.yml/badge.svg)](https://github.com/michaelblaess/codename-generator/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.13-blue?logo=python&logoColor=white)](https://www.python.org/)
-[![Themes](https://img.shields.io/badge/themes-25-yellow)](src/codename_generator/data/themes)
+[![Themes](https://img.shields.io/badge/themes-27-yellow)](src/codename_generator/data/themes)
 
 A terminal codename generator. Pick a theme (Greek gods, racehorses, gemstones, constellations, ...), get a batch of unique suggestions (10 to 40, your pick) combined with adjective or verb modifiers and optional phonetic mutations.
 
 ## Themes
 
-Greek gods · Egyptian gods · Norse gods · Constellations · Zodiac · Animals · Dangerous animals · Racehorses · Flowers · Gemstones · Mountains · Mushrooms · Historic ships · Landmarks · Dev · Air traffic control · Game titles · Random (pooled)
+Greek gods · Egyptian gods · Norse gods · Constellations · Zodiac · Animals · Dangerous animals · Racehorses · Flowers · Gemstones · Mountains · Mushrooms · Historic ships · Landmarks · Dev · Air traffic control · Game titles · App names · Random (pooled)
 
-German themes (`language: de`): Tierwelt · Sagenwesen · Wetter und Landschaft · Spieletitel · Random (DE)
+German themes (`language: de`): Tierwelt · Sagenwesen · Wetter und Landschaft · Spieletitel · App-Namen · Random (DE)
 
 Themes whose words are proper names (Greek/Egyptian/Norse gods, racehorses,
 mountains, landmarks, historic ships) are marked
@@ -35,10 +35,16 @@ mountains, landmarks, historic ships) are marked
 the one you picked - `Silent Secretariat` in English, `Stiller Secretariat` in
 German.
 
-Four themes use their own curated word pools:
+Several themes use their own curated word pools:
 
 - **Game titles** - names for games, a noun with a typical second half or an adjective
   (`Star Rally`, `Comet Gambit`, `Lucky Hedgehog`). Starts without mutation.
+- **App names** and **App-Namen** - names for apps and tools. Above the list, *App is about*
+  picks the subject: time, data, web, media or building. Short words take a name ending
+  (`Tockwell`, `Stempelmeier`), otherwise a second word follows or an adjective comes first
+  (`Copper Dial`, `Emsiger Gong`). If a name contains a worn-out part (`smart`, `track`,
+  `-ify`), the *Worn* column names it. That mostly happens with your own word. The program
+  does not check whether a name is free as a trademark.
 - **Spieletitel** - the German counterpart, compound nouns alone or with an adjective
   (`Sternensprung`, `Kniffliger Sternenhafen`).
 - **Evocative** - a stark adjective + an emotionally charged noun
@@ -150,6 +156,8 @@ uv run codename -t greek-gods --method coined --words 1    # Athelion, Leidon ..
 uv run codename -t greek-gods --mix constellations --method blend --words 1
 uv run codename -t animals --method acronym --letters SM   # Silent Marten ...
 uv run codename -t animals --initial s --max-syllables 3 --alliteration --sort
+uv run codename -t app-names --field time                  # Tockwell, Punchwright ...
+uv run codename -w Smart -t app-names                      # names worn-out parts
 uv run codename --export-favorites favorites.json          # for the web version
 uv run codename --import-favorites favorites.json          # web export or settings.json
 ```
@@ -178,9 +186,23 @@ words:
   - Elbe
 ```
 
+Instead of `words`, or on top of it, a theme can have word fields, plus name endings and a
+list of worn-out parts, just like *App names*:
+
+```yaml
+name: Cafés
+language: de
+patterns: [theme-suffix, adj-theme]
+suffixes: [stube, hof]         # Mokka + stube = Mokkastube, only for words up to 7 letters
+overused: [coffee, -ino, my-]  # whole word, word ending, word start
+fields:
+  hot: [Mokka|m, Tee|m]
+  cold: [Saft|m, Eis|n]
+```
+
 The file name is the theme's id (`rivers.yaml` -> `--theme rivers`), the list marks it as
 *own*. Every key of the built-in themes works here too (`language`, `adjectives`, `verbs`,
-`patterns`, `mutate`, `default_mutation`). A file that can't be read, has no words, names an
+`patterns`, `mutate`, `default_mutation`, `fields`, `suffixes`, `overused`). A file that can't be read, has no words, names an
 unknown `language` or uses the id of a built-in theme is skipped - the TUI says so in the log, the command line on stderr.
 Own themes stay out of *Random*.
 

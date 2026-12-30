@@ -25,7 +25,7 @@ from codename_generator.generator import (
 )
 from codename_generator.scoring import NameFilter
 from codename_generator.settings import JsonSettingsStore
-from codename_generator.wordlist import NEUTRAL_LANGUAGE, TONES
+from codename_generator.wordlist import NEUTRAL_LANGUAGE, TONES, WordList, only_field
 
 # Mutationswahrscheinlichkeit, wenn weder Aufruf noch Theme etwas vorgeben.
 DEFAULT_MUTATION_CHANCE = 0.35
@@ -80,6 +80,14 @@ def _parser() -> argparse.ArgumentParser:
         help=(
             "How names are made: words (theme words with modifiers), coined (new words that "
             "sound like the theme), blend (two theme words melted), acronym (see --letters)"
+        ),
+    )
+    parser.add_argument(
+        "--field",
+        default="",
+        help=(
+            "Only words of this field, for themes that have fields "
+            "(app-names and app-namen: time, data, web, media, dev)"
         ),
     )
     parser.add_argument("--letters", default="", help="Acronym letters, up to three (e.g. SMT)")
@@ -185,6 +193,8 @@ def _print_theme(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    if _unknown_field(args.field, selected, partner):
+        return 2
     method = Method(args.method)
     if method == Method.ACRONYM and not normalize_letters(args.letters):
         print("Error: --method acronym needs --letters (e.g. SMT)", file=sys.stderr)
@@ -200,6 +210,7 @@ def _print_theme(args: argparse.Namespace) -> int:
             tone=args.tone or "",
             letters=args.letters,
             alliterate=name_filter.alliteration,
+            field=args.field,
         )
     )
     # Beim Mix gilt der Mutationswert des zweiten Themes - von ihm kommt das mutierte Wort.
@@ -208,6 +219,16 @@ def _print_theme(args: argparse.Namespace) -> int:
     options = PresentOptions(args.words, chance, args.lang, name_filter, args.sort, args.count)
     _print_suggestions(gen.present(stack.recipes, stack.theme, options), with_score=args.sort)
     return 0
+
+
+def _unknown_field(name: str, *themes: WordList | None) -> bool:
+    """Meldet ein Wortfeld, das keines der beteiligten Themes kennt."""
+    known = tuple(dict.fromkeys(f for t in themes if t is not None for f in t.field_names))
+    if not name or name in known:
+        return False
+    hint = f"use {', '.join(known)}" if known else "this theme has no fields"
+    print(f"Error: unknown field {name!r} ({hint})", file=sys.stderr)
+    return True
 
 
 def _name_filter(args: argparse.Namespace) -> NameFilter:
@@ -223,7 +244,8 @@ def _print_suggestions(shown: list[Presented], *, with_score: bool = False) -> N
         s = item.suggestion
         flag = " *" if s.mutated else "  "
         score = f"{item.score:3d}  " if with_score else ""
-        print(f"{i:2d}.{flag} {score}{s.name:30s} {s.slug}")
+        hint = f"  (worn: {', '.join(item.worn)})" if item.worn else ""
+        print(f"{i:2d}.{flag} {score}{s.name:30s} {s.slug}{hint}")
 
 
 def _export_favorites(path: Path) -> int:
@@ -271,6 +293,8 @@ def _print_anchored(args: argparse.Namespace) -> int:
     name_filter = _name_filter(args)
     count = args.count * FILTER_POOL_FACTOR if name_filter.active else args.count
     if args.theme is None:
+        if _unknown_field(args.field):
+            return 2
         theme = gen.seeded_theme(word, language, position)
         recipes = gen.generate_seeded_recipes(
             word, count, language, position, args.tone or "", name_filter.alliteration
@@ -281,6 +305,9 @@ def _print_anchored(args: argparse.Namespace) -> int:
         if partner is None:
             print(f"Error: unknown theme {args.theme!r}", file=sys.stderr)
             return 2
+        if _unknown_field(args.field, partner):
+            return 2
+        partner = only_field(partner, args.field)
         theme = gen.anchored_theme(word, partner, language, position)
         recipes = gen.generate_anchored_recipes(word, partner, count, position)
         chance = _mutation_chance(partner.default_mutation, args.mutation_chance)
