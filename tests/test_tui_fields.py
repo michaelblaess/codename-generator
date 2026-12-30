@@ -30,7 +30,7 @@ def _bar_visible(app: CodenameApp) -> bool:
     return not app.query_one("#field-bar", Horizontal).has_class("hidden")
 
 
-async def _choose(pilot: Pilot[None], app: CodenameApp, value: str) -> None:
+async def _choose(pilot: Pilot[object], app: CodenameApp, value: str) -> None:
     _select(app).value = value
     for _ in range(50):
         await pilot.pause()

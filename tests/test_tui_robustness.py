@@ -25,7 +25,7 @@ FAVORITE = {
     "source_words": ["Orion", "Silent"],
 }
 
-Steps = Callable[[CodenameApp, Pilot[None]], Awaitable[None]]
+Steps = Callable[[CodenameApp, Pilot[object]], Awaitable[None]]
 
 
 @pytest.fixture(autouse=True)
@@ -58,7 +58,7 @@ def _own_theme(file_name: str, text: str) -> None:
 def test_own_theme_with_any_file_name_can_be_selected(file_name: str) -> None:
     _own_theme(file_name, "name: Own\nwords: [Alpha, Beta, Gamma]\n")
 
-    async def steps(app: CodenameApp, pilot: Pilot[None]) -> None:
+    async def steps(app: CodenameApp, pilot: Pilot[object]) -> None:
         slug = Path(file_name).stem
         app.query_one("#theme-list", ListView).index = 2 + app._visible_theme_slugs().index(slug)
         await pilot.pause()
@@ -73,7 +73,7 @@ def test_markup_in_own_theme_is_shown_literally() -> None:
         "own.yaml", 'name: "Foo [/b] bar"\ndescription: "[/dim] x"\nwords: ["A[/b]", "B[red]"]\n'
     )
 
-    async def steps(app: CodenameApp, pilot: Pilot[None]) -> None:
+    async def steps(app: CodenameApp, pilot: Pilot[object]) -> None:
         app._switch_theme("theme-own")
         await pilot.pause()
         assert app.theme_slug == "own"
@@ -86,7 +86,7 @@ def test_markup_in_own_theme_is_shown_literally() -> None:
 
 @pytest.mark.parametrize("seed", ["[/b]", "[link", "Foo [red]"])
 def test_markup_in_seed_survives_every_action(seed: str) -> None:
-    async def steps(app: CodenameApp, pilot: Pilot[None]) -> None:
+    async def steps(app: CodenameApp, pilot: Pilot[object]) -> None:
         app._on_seed_entered(seed)
         app.query_one("#suggestions", DataTable).focus()
         await pilot.pause()
@@ -105,7 +105,7 @@ def test_markup_in_seed_survives_every_action(seed: str) -> None:
 def test_method_without_result_explains_itself(method: str) -> None:
     _own_theme("own.yaml", "name: Own\nwords: [Alpha, Beta]\n")
 
-    async def steps(app: CodenameApp, pilot: Pilot[None]) -> None:
+    async def steps(app: CodenameApp, pilot: Pilot[object]) -> None:
         app._switch_theme("theme-own")
         app.query_one("#method-select", Select).value = method
         await pilot.pause()
@@ -118,7 +118,7 @@ def test_method_without_result_explains_itself(method: str) -> None:
 
 
 def test_plus_is_in_the_footer_only_for_favorites() -> None:
-    async def steps(app: CodenameApp, pilot: Pilot[None]) -> None:
+    async def steps(app: CodenameApp, pilot: Pilot[object]) -> None:
         def plus() -> list[bool]:
             keys = [key for key in app.query(FooterKey) if key.key_display == "+"]
             return [key.has_class("-disabled") for key in keys]
@@ -136,7 +136,7 @@ def test_plus_is_in_the_footer_only_for_favorites() -> None:
 
 
 def test_changing_the_mix_leaves_the_variants_completely() -> None:
-    async def steps(app: CodenameApp, pilot: Pilot[None]) -> None:
+    async def steps(app: CodenameApp, pilot: Pilot[object]) -> None:
         app._on_seed_entered("Sitemap")
         await pilot.pause()
         app.action_vary_word()
@@ -151,7 +151,7 @@ def test_changing_the_mix_leaves_the_variants_completely() -> None:
 
 
 def test_mutation_key_stops_at_100_and_wraps_to_zero() -> None:
-    async def steps(app: CodenameApp, pilot: Pilot[None]) -> None:
+    async def steps(app: CodenameApp, pilot: Pilot[object]) -> None:
         app.mutation_percent = 85
         app.action_bump_mutation()
         assert app.mutation_percent == 100
@@ -162,7 +162,7 @@ def test_mutation_key_stops_at_100_and_wraps_to_zero() -> None:
 
 
 def test_custom_favorite_slug_writes_out_umlauts() -> None:
-    async def steps(app: CodenameApp, pilot: Pilot[None]) -> None:
+    async def steps(app: CodenameApp, pilot: Pilot[object]) -> None:
         app._on_custom_favorite_entered("Grüner Blitz")
         assert app.favorites[-1].slug == "gruener-blitz"
 
@@ -180,7 +180,7 @@ def test_custom_favorite_slug_writes_out_umlauts() -> None:
 def test_damaged_settings_are_kept_aside(isolated_settings: Path, content: bytes) -> None:
     isolated_settings.write_bytes(content)
 
-    async def steps(app: CodenameApp, pilot: Pilot[None]) -> None:
+    async def steps(app: CodenameApp, pilot: Pilot[object]) -> None:
         app._save_settings()
 
     _run(steps)
@@ -192,7 +192,7 @@ def test_damaged_settings_are_kept_aside(isolated_settings: Path, content: bytes
 def test_settings_with_bom_keep_the_favorites(isolated_settings: Path) -> None:
     isolated_settings.write_text(json.dumps({"favorites": [FAVORITE]}), encoding="utf-8-sig")
 
-    async def steps(app: CodenameApp, pilot: Pilot[None]) -> None:
+    async def steps(app: CodenameApp, pilot: Pilot[object]) -> None:
         assert [favorite.slug for favorite in app.favorites] == ["silent-orion"]
 
     _run(steps)
@@ -223,10 +223,10 @@ def test_settings_leave_room_for_the_theme_list(height: int, rows: int) -> None:
 
 
 def test_last_theme_comes_back_after_a_restart() -> None:
-    async def choose(app: CodenameApp, pilot: Pilot[None]) -> None:
+    async def choose(app: CodenameApp, pilot: Pilot[object]) -> None:
         app._switch_theme("theme-game-titles")
 
-    async def check(app: CodenameApp, pilot: Pilot[None]) -> None:
+    async def check(app: CodenameApp, pilot: Pilot[object]) -> None:
         assert app.theme_slug == "game-titles"
         assert app.query_one("#theme-list", ListView).index == app._list_index_of_theme()
 
@@ -235,7 +235,7 @@ def test_last_theme_comes_back_after_a_restart() -> None:
 
 
 def test_favorite_is_marked_in_the_table() -> None:
-    async def steps(app: CodenameApp, pilot: Pilot[None]) -> None:
+    async def steps(app: CodenameApp, pilot: Pilot[object]) -> None:
         table = app.query_one("#suggestions", DataTable)
         table.focus()
         assert table.get_row_at(0)[FAVORITE_COLUMN] == ""
