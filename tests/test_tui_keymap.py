@@ -48,7 +48,7 @@ def test_f1_und_i_oeffnen_info_fragezeichen_die_uebersicht(isolated_settings: Pa
             await pilot.pause()
             assert isinstance(app.screen, KeymapScreen)
             zeilen = app.screen.query_one("#keymap-table", DataTable).row_count
-            assert zeilen == len(app._keymap)
+            assert zeilen == len(app._key_bindings)
 
     asyncio.run(run())
 

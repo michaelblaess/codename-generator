@@ -29,7 +29,7 @@ KEYMAP_STYLE_OPTIONS: list[tuple[str, str]] = [
 """Leer heisst "noch nicht entschieden" - dann schlaegt die Plattform den Stil vor."""
 
 
-class CodenameSettingsScreen(BaseSettingsScreen):  # type: ignore[misc]
+class CodenameSettingsScreen(BaseSettingsScreen):
     """Einstellungen: Tastatur-Layout, Vim-Navigation, Speicherort."""
 
     SHOW_LANGUAGE_TAB = False

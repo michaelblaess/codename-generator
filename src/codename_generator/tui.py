@@ -239,7 +239,7 @@ class FavoritesScreen(ModalScreen[None]):
             yield table
 
 
-class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
+class CodenameApp(CrashGuard, App[None]):
     CSS = """
     #main {
         layout: horizontal;
@@ -421,7 +421,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         # Log, das gibt es beim Binden aber noch nicht - also erst in on_mount.
         self._vim_navigation = bool(settings.get("keymap_vim", False))
         self._keymap_problems: tuple[KeymapProblem, ...] = ()
-        self._keymap: dict[str, KeyBinding] = {}
+        self._key_bindings: dict[str, KeyBinding] = {}
         self._apply_keymap(settings)
         self._startup_theme = str(settings.get("theme", "")) or self.DEFAULT_THEME
         self.content_language = self._coerce_language(settings.get("language"))
@@ -1813,7 +1813,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         """
         resolved = keymap.resolve(settings)
         self._keymap_problems = resolved.problems
-        self._keymap = dict(resolved.bindings)
+        self._key_bindings = dict(resolved.bindings)
         for action, binding in resolved.bindings.items():
             self._bindings.bind(
                 ",".join(binding.keys),
@@ -1838,7 +1838,7 @@ class CodenameApp(CrashGuard, App[None]):  # type: ignore[misc]
         Meldungen duerfen keine Taste fest eingebaut haben - sie haengt am Stil
         und an den eigenen Belegungen. Leer, wenn die Aktion keine Taste hat.
         """
-        binding = self._keymap.get(action)
+        binding = self._key_bindings.get(action)
         return keymap.key_display(binding.keys[0]) if binding else ""
 
     def _log_settings_problem(self) -> None:
